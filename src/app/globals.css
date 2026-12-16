@@ -17,3 +17,22 @@
 @media(max-width:700px){.topbar-actions{gap:8px}.llm-top-button{padding:6px}.llm-top-button span{display:none}.audit-panel{max-height:none;min-height:520px}.audit-panel-kicker{margin-top:14px}.audit-dialogue{min-height:520px}.audit-transcript{max-height:380px}.audit-idle,.audit-summary-view,.scout-view,.checkin-view,.audit-complete{min-height:450px}.settings-dialog{padding:19px}.profile-title{align-items:flex-start;flex-direction:column;gap:3px}.profile-title span{text-align:left}.deep-audit-launch{font-size:8px}.audit-polarity-pair>div strong{font-size:9px}}
 
 .audit-progress-saved{margin-top:6px;color:#a0a99c;font:6px var(--mono);letter-spacing:.035em}.audit-error{align-items:flex-start}.audit-error-copy{flex:1;min-width:0}.audit-error details{margin-top:6px}.audit-error details summary{color:#805b4c;font-size:8px;cursor:pointer;text-decoration:underline}.audit-error pre{max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;padding:7px;background:#fffaf7;border:1px solid #efe2dc;border-radius:3px;color:#78675f;font:7px/1.55 var(--mono)}
+
+/* Cleaner navigation and a single-focus introduction. */
+.topbar{height:60px;padding:0 max(4vw,20px)}
+.topbar-actions{gap:9px}
+.reset-progress-button{display:inline-flex;align-items:center;gap:7px;min-height:33px;padding:0 10px;border:1px solid #e0e4da;border-radius:5px;background:transparent;color:#7b847a;font-size:9px;cursor:pointer;white-space:nowrap}
+.reset-progress-button:hover{border-color:#c99a8b;color:#8b5142;background:#fff8f5}
+.stepper{margin-top:20px}
+.intro-layout{grid-template-columns:1fr;max-width:780px;min-height:0;margin:34px auto 56px}
+.intro-main{padding:clamp(28px,6vw,54px)}
+.intro-main h2{font-size:clamp(34px,5vw,46px);margin:17px 0 12px}
+.intro-text{max-width:520px}
+.survey-footer .footer-hint{font-size:8px}
+@media(max-width:700px){
+  .topbar{height:56px;padding:0 14px}
+  .topbar-actions{gap:6px}
+  .reset-progress-button{min-height:31px;padding:0 7px;font-size:8px}
+  .intro-layout{margin:20px auto 32px}
+  .intro-main{padding:26px 21px}
+}
