@@ -47,8 +47,8 @@ export async function PUT(request: Request) {
     }
     if(seen.size!==expectedDilemmas.length) return NextResponse.json({error:'Нужно ответить на все 8 дилемм.'},{status:400});
     const result=scoreAssessment(scores,answers);
-    const persisted=await persistCompletedAssessment({scores,answers,result});
-    return NextResponse.json({...result,persisted});
+    const persistence=await persistCompletedAssessment({scores,answers,result});
+    return NextResponse.json({...result,...persistence});
   } catch {
     return NextResponse.json({error:'Не удалось проверить ответы. Проверьте, что пройдены все 8 дилемм.'},{status:400});
   }
