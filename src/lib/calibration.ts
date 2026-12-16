@@ -1,7 +1,7 @@
 export type LegacySphereId = 'BODY'|'MONEY'|'INFO'|'HOME'|'JOY'|'ROUTINE'|'RELATIONS'|'SEX_CRISIS'|'PURPOSE'|'CAREER'|'TRIBE'|'SOLITUDE';
 
 export type CalibrationProfile = {
-  band: '0–20' | '21–40' | '41–60' | '61–80' | '81–100';
+  band: '0–20' | '21–40' | '41–60' | '61–80' | '81–100' | '0–12' | '13–25' | '26–37' | '38–50' | '51–62' | '63–75' | '76–87' | '88–100';
   level: string;
   title: string;
   description: string;
