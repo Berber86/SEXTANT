@@ -1,3 +1,5 @@
+import { getSphereCalibrationProfile, type CalibrationProfile } from '@/lib/calibration';
+
 export const SPHERES = [
   { id: 'BODY', label: 'Тело', description: 'Физика, тонус, контакт с телом', icon: '◉' },
   { id: 'MONEY', label: 'Деньги', description: 'Доход, подушка, удержание ресурса', icon: '↗' },
@@ -42,7 +44,7 @@ export function buildDilemmas(strengths: SphereId[], bottlenecks: SphereId[]): D
 }
 
 export type AssessmentResponse = { sphereId: SphereId; dilemmaId: string; answerId: string; weight: number };
-export type AssessmentResult = { sphereId: SphereId; declared: number; score: number; confidence: number; friction: number; adjustment: number; insight: string; polarity: 'strength' | 'bottleneck' };
+export type AssessmentResult = { sphereId: SphereId; declared: number; score: number; confidence: number; friction: number; adjustment: number; insight: string; polarity: 'strength' | 'bottleneck'; calibration: CalibrationProfile };
 
 export function scoreAssessment(scores: Record<SphereId, number>, answers: AssessmentResponse[]) {
   const sorted = SPHERES.map(s => ({ id: s.id, score: scores[s.id] })).sort((a,b) => a.score - b.score || SPHERES.findIndex(s => s.id === a.id) - SPHERES.findIndex(s => s.id === b.id));
@@ -62,7 +64,7 @@ export function scoreAssessment(scores: Record<SphereId, number>, answers: Asses
     const insight = polarity === 'strength'
       ? (adjustment < -0.12 ? 'В сильной сфере нашлось напряжение: привычная уверенность может обходиться дороже, чем кажется.' : 'Сильная сторона выдержала проверку: здесь есть опора, на которую можно опереться осознанно.')
       : (adjustment > 0.12 ? 'В слабой сфере обнаружилась точка опоры: ресурс уже есть, но пока не присвоен.' : high ? 'Оценка оказалась мягче исходной: возможно, эта тема уже не так проседает.' : 'Уязвимость подтвердилась ответами — это не приговор, а честная точка старта.');
-    return { sphereId:id, declared, score, confidence, friction, adjustment:Math.round(adjustment*100)/100, insight, polarity };
+    return { sphereId:id, declared, score, confidence, friction, adjustment:Math.round(adjustment*100)/100, insight, polarity, calibration:getSphereCalibrationProfile(id,score) };
   });
   return { strengths, bottlenecks, results, overall:Math.round(results.reduce((a,b)=>a+b.score,0)/results.length*10)/10, completedAt:new Date().toISOString() };
 }
