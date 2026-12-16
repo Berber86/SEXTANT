@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SPHERES, type SphereId } from '@/lib/assessment';
-import { completeJSON, llmInputSchema, parseJSON, resolveApiKey, turnSchema } from '@/lib/llm';
+import { completeJSON, llmErrorBody, llmInputSchema, parseJSON, resolveApiKey, turnSchema } from '@/lib/llm';
 
 export const runtime='nodejs';
 const sphereIdSchema=z.enum(SPHERES.map(item=>item.id) as [SphereId,...SphereId[]]);
@@ -45,7 +45,6 @@ export async function POST(request:Request){
     if((question.match(/\?/g)||[]).length>1)return NextResponse.json({error:'Модель задала больше одного вопроса. Нажми «Повторить».'},{status:502});
     return NextResponse.json({question:question.endsWith('?')?question:`${question}?`,questionIndex:body.questionIndex,phase:isStrong?'strength':'friction'});
   }catch(error){
-    const message=error instanceof Error?error.message:'Не удалось сформировать следующий вопрос.';
-    return NextResponse.json({error:message},{status:error instanceof z.ZodError?400:502});
+    return NextResponse.json(llmErrorBody(error,'Не удалось сформировать следующий вопрос.'),{status:error instanceof z.ZodError?400:502});
   }
 }

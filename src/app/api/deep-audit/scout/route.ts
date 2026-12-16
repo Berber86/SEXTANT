@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SPHERES, type SphereId } from '@/lib/assessment';
-import { completeJSON, llmInputSchema, parseJSON, resolveApiKey } from '@/lib/llm';
+import { completeJSON, llmErrorBody, llmInputSchema, parseJSON, resolveApiKey } from '@/lib/llm';
 import { persistDeepAudit } from '@/lib/persist';
 
 export const runtime='nodejs';
@@ -46,7 +46,6 @@ export async function POST(request:Request){
     const persisted=await persistDeepAudit({userId:body.userId,summaries,result:{strengthSphere:body.strongSphere,weakSphere:body.weakSphere,...summaries,history:body.history,microAction:action}});
     return NextResponse.json({...action,fallbackUsed,persisted});
   }catch(error){
-    const message=error instanceof Error?error.message:'Не удалось подготовить микро-действие.';
-    return NextResponse.json({error:message},{status:error instanceof z.ZodError?400:502});
+    return NextResponse.json(llmErrorBody(error,'Не удалось подготовить микро-действие.'),{status:error instanceof z.ZodError?400:502});
   }
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SPHERES, type SphereId } from '@/lib/assessment';
-import { completeJSON, llmInputSchema, parseJSON, resolveApiKey } from '@/lib/llm';
+import { completeJSON, llmErrorBody, llmInputSchema, parseJSON, resolveApiKey } from '@/lib/llm';
 
 export const runtime='nodejs';
 const sphereSchema=z.enum(SPHERES.map(item=>item.id) as [SphereId,...SphereId[]]);
@@ -27,7 +27,6 @@ export async function POST(request:Request){
     const frictionQuote=exactWeakQuote?parsed.frictionQuote:weakAnswers[weakAnswers.length-1].slice(0,220);
     return NextResponse.json({strengthSphere:body.strongSphere,weakSphere:body.weakSphere,strengthSummary,frictionQuote});
   }catch(error){
-    const message=error instanceof Error?error.message:'Не удалось собрать сухой итог.';
-    return NextResponse.json({error:message},{status:error instanceof z.ZodError?400:502});
+    return NextResponse.json(llmErrorBody(error,'Не удалось собрать сухой итог.'),{status:error instanceof z.ZodError?400:502});
   }
 }

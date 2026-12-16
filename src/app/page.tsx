@@ -29,6 +29,7 @@ export default function Home() {
   const [auditSummaries,setAuditSummaries]=useState<Partial<Record<SphereId,string>>>({});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [progressRestored,setProgressRestored]=useState(false);
 
   const progress = phase==='intro'?0:phase==='survey'?1:2;
   const activeDetail = result?.results.find(x=>x.sphereId===selectedSphere) ?? result?.results[0];
@@ -44,6 +45,31 @@ export default function Home() {
       }
     }catch{}
   },[]);
+  useEffect(()=>{
+    try{
+      const raw=localStorage.getItem('sextant.assessment-progress.v1');
+      if(raw){
+        const saved=JSON.parse(raw) as Record<string,unknown>;
+        if(saved.version===1){
+          if(['intro','survey','dilemmas','results'].includes(String(saved.phase)))setPhase(saved.phase as Phase);
+          if(saved.scores&&typeof saved.scores==='object')setScores({...initialScores,...saved.scores as Partial<Scores>});
+          if(Array.isArray(saved.dilemmas))setDilemmas(saved.dilemmas as Dilemma[]);
+          if(saved.answers&&typeof saved.answers==='object')setAnswers(saved.answers as Record<string,Answer>);
+          if(Number.isInteger(saved.questionIndex))setQuestionIndex(Math.max(0,Math.min(7,Number(saved.questionIndex))));
+          if(saved.result&&typeof saved.result==='object')setResult(saved.result as ResultPayload);
+          if(saved.selectedSphere&&SPHERES.some(sphere=>sphere.id===saved.selectedSphere))setSelectedSphere(saved.selectedSphere as SphereId);
+          if(typeof saved.showDeepAudit==='boolean')setShowDeepAudit(saved.showDeepAudit);
+          if(Array.isArray(saved.depthAudited))setDepthAudited(saved.depthAudited.filter((id):id is SphereId=>SPHERES.some(sphere=>sphere.id===id)));
+          if(saved.auditSummaries&&typeof saved.auditSummaries==='object')setAuditSummaries(saved.auditSummaries as Partial<Record<SphereId,string>>);
+        }
+      }
+    }catch{}
+    setProgressRestored(true);
+  },[]);
+  useEffect(()=>{
+    if(!progressRestored)return;
+    try{localStorage.setItem('sextant.assessment-progress.v1',JSON.stringify({version:1,phase,scores,dilemmas,answers,questionIndex,result,selectedSphere,showDeepAudit,depthAudited,auditSummaries,savedAt:new Date().toISOString()}));}catch{}
+  },[progressRestored,phase,scores,dilemmas,answers,questionIndex,result,selectedSphere,showDeepAudit,depthAudited,auditSummaries]);
   function saveSettings(next:LLMClientSettings){
     setSettings(next);
     try{localStorage.setItem(SETTINGS_STORAGE_KEY,JSON.stringify(next));}catch{}
