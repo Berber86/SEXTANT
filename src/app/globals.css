@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 222 30% 6%;
+    --foreground: 210 20% 92%;
+    --card: 222 26% 9%;
+    --card-foreground: 210 20% 92%;
+    --primary: 174 80% 45%;
+    --primary-foreground: 222 30% 6%;
+    --secondary: 222 18% 14%;
+    --secondary-foreground: 210 20% 92%;
+    --muted: 222 16% 14%;
+    --muted-foreground: 217 12% 55%;
+    --accent: 38 92% 55%;
+    --accent-foreground: 222 30% 6%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 217 18% 18%;
+    --input: 217 18% 20%;
+    --ring: 174 80% 45%;
+    --radius: 0.625rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+}
+
+@layer utilities {
+  .hud-grid {
+    background-image:
+      linear-gradient(hsl(var(--border) / 0.35) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--border) / 0.35) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: radial-gradient(ellipse 90% 70% at 50% 30%, black 30%, transparent 75%);
+  }
+
+  .text-glow-cyan {
+    text-shadow: 0 0 18px hsl(var(--primary) / 0.55);
+  }
+
+  .text-glow-amber {
+    text-shadow: 0 0 18px hsl(var(--accent) / 0.5);
+  }
+}
+
+/* React Flow */
+.react-flow__attribution {
+  display: none !important;
+}
+
+.react-flow__controls-button {
+  background: hsl(var(--secondary));
+  border-bottom: 1px solid hsl(var(--border));
+  color: hsl(var(--foreground));
+  fill: hsl(var(--foreground));
+}
+
+.react-flow__controls-button:hover {
+  background: hsl(var(--muted));
+}
