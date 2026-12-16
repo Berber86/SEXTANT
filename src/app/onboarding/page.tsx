@@ -75,15 +75,21 @@ export default function OnboardingPage() {
 
   function answer(optionIndex: number) {
     const current = dilemmas[cursor];
-    setAnswers((prev) => [...prev.filter((a) => a.dilemmaId !== current.dilemmaId), { dilemmaId: current.dilemmaId, optionIndex }]);
+    // собираем финальный список локально: setState асинхронен, а последний
+    // ответ должен уйти в /api/assess сразу же
+    const next = [
+      ...answers.filter((a) => a.dilemmaId !== current.dilemmaId),
+      { dilemmaId: current.dilemmaId, optionIndex },
+    ];
+    setAnswers(next);
     if (cursor + 1 < dilemmas.length) {
       setCursor(cursor + 1);
     } else {
-      void runScoring();
+      void runScoring(next);
     }
   }
 
-  async function runScoring() {
+  async function runScoring(finalAnswers: AnswerDto[] = answers) {
     setPhase("RUN");
     setError(null);
     setPassIdx(0);
@@ -92,7 +98,7 @@ export default function OnboardingPage() {
       const res = await fetch("/api/assess", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sliders, answers }),
+        body: JSON.stringify({ sliders, answers: finalAnswers }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Скоринг не пройден");
