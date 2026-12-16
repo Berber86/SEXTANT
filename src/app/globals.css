@@ -36,3 +36,5 @@
   .intro-layout{margin:20px auto 32px}
   .intro-main{padding:26px 21px}
 }
+
+.graph-legend{flex-wrap:wrap}.legend-audited{background:#4d7655;box-shadow:0 0 0 2px #dce8d5}.legend-surface{background:#f0d995;border:1px solid #cdb878}.graph-node-surface{opacity:.95}.graph-node-locked{opacity:.46}

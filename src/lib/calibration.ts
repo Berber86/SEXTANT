@@ -1,4 +1,4 @@
-import type { SphereId } from '@/lib/assessment';
+export type LegacySphereId = 'BODY'|'MONEY'|'INFO'|'HOME'|'JOY'|'ROUTINE'|'RELATIONS'|'SEX_CRISIS'|'PURPOSE'|'CAREER'|'TRIBE'|'SOLITUDE';
 
 export type CalibrationProfile = {
   band: '0–20' | '21–40' | '41–60' | '61–80' | '81–100';
@@ -8,7 +8,7 @@ export type CalibrationProfile = {
 };
 
 /** Stage 1 ground-truth draft: descriptive calibration anchors, not clinical diagnoses. */
-export const CALIBRATION: Record<SphereId, readonly CalibrationProfile[]> = {
+export const CALIBRATION: Record<LegacySphereId, readonly CalibrationProfile[]> = {
   BODY: [
     { band:'0–20', level:'Авария / разрушение', title:'Отчуждённый скафандр', description:'Контакт с телом может быть слабым: сигналы усталости и боли замечаются поздно, движение ощущается скованным. Точка внимания — безопасность и бережное возвращение к телесным сигналам.' },
     { band:'21–40', level:'Выживание / дефицит', title:'Тяжёлый износ', description:'Энергия часто заканчивается раньше дня; движение и забота о теле могут откладываться из-за усталости. Полезнее начать с доступной регулярной активности, а не с резкого рывка.' },
@@ -95,8 +95,25 @@ export const CALIBRATION: Record<SphereId, readonly CalibrationProfile[]> = {
   ],
 };
 
-export function getSphereCalibrationProfile(sphereId: SphereId, score: number): CalibrationProfile {
+export function getSphereCalibrationProfile(sphereId: LegacySphereId, score: number): CalibrationProfile {
   const points = Math.round(score * 10);
   const index = points <= 20 ? 0 : points <= 40 ? 1 : points <= 60 ? 2 : points <= 80 ? 3 : 4;
   return CALIBRATION[sphereId][index];
+}
+
+
+// Generic bands for the new 0–100 score scale. The original 12-sphere
+// calibration draft above is retained unchanged as reference material.
+const GENERAL_CALIBRATION: readonly CalibrationProfile[] = [
+  {band:'0–20',level:'Низкая оценка',title:'Низкая оценка',description:'По текущим ответам в этой сфере мало опорных сигналов. Это срез ответов, а не заключение о человеке.'},
+  {band:'21–40',level:'Ниже среднего',title:'Ниже среднего',description:'Ответы показывают, что в этой сфере пока меньше устойчивости, чем хотелось бы. Результат можно уточнить повторной калибровкой.'},
+  {band:'41–60',level:'Средний диапазон',title:'Средний диапазон',description:'В ответах есть и опорные, и напряжённые стороны. Оценка описывает только этот проход.'},
+  {band:'61–80',level:'Выше среднего',title:'Выше среднего',description:'В текущих ответах заметны устойчивые опорные сигналы. Оценка не заменяет подробную проверку сферы.'},
+  {band:'81–100',level:'Высокая оценка',title:'Высокая оценка',description:'Ответы указывают на сильные опорные сигналы в этой сфере. Это результат текущей калибровки, не универсальная характеристика.'},
+];
+
+export function getGenericCalibrationProfile(score:number):CalibrationProfile{
+  const points=Math.max(0,Math.min(100,score));
+  const index=points<=20?0:points<=40?1:points<=60?2:points<=80?3:4;
+  return GENERAL_CALIBRATION[index];
 }

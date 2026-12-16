@@ -6,7 +6,7 @@ import { AssessmentResult, SPHERES, SphereId } from '@/lib/assessment';
 import { LLMClientSettings } from '@/lib/llm-client';
 
 type Turn={question:string;answer:string};
-type AuditSummary={strengthSphere:SphereId;weakSphere:SphereId;strengthSummary:string;frictionQuote:string};
+type AuditSummary={strengthSphere:SphereId;weakSphere:SphereId;strengthSummary:string;frictionQuote:string;reflection?:string};
 type ScoutAction={action:string;durationSeconds:number;fallbackUsed:boolean;persisted:boolean};
 type CheckOutcome='done'|'skipped';
 type AuditResult={strengths:SphereId[];bottlenecks:SphereId[];results:AssessmentResult[];overall:number;completedAt?:string;userId?:string};
@@ -30,7 +30,7 @@ async function apiPost(url:string,body:unknown){
 }
 
 export function DeepAuditPanel({result,settings,visible,onOpenSettings,onBackToSummary,onAuditComplete}:{result:AuditResult;settings:LLMClientSettings;visible:boolean;onOpenSettings:()=>void;onBackToSummary:()=>void;onAuditComplete:(summaries:Partial<Record<SphereId,string>>)=>void}){
-  const strengthId=result.strengths[result.strengths.length-1];
+  const strengthId=result.strengths[0];
   const weakId=result.bottlenecks[0];
   const strength=result.results.find(item=>item.sphereId===strengthId)!;
   const weak=result.results.find(item=>item.sphereId===weakId)!;
@@ -150,7 +150,9 @@ export function DeepAuditPanel({result,settings,visible,onOpenSettings,onBackToS
     if(!summary||busy)return;
     setBusy(true);clearError();
     try{
-      const data=await apiPost('/api/deep-audit/scout',{...providerPayload,sessionStep:'Step 4',history:turns,strongSphere:strengthId,weakSphere:weakId,strongScore:strength.score,weakScore:weak.score,strongSummary:summary.strengthSummary,frictionQuote:summary.frictionQuote,userId:result.userId});
+      const finalized=await apiPost('/api/deep-audit/finalize',{sessionStep:'Step 4',history:turns,strongSphere:strengthId,weakSphere:weakId});
+      const data=await apiPost('/api/deep-audit/scout',{...providerPayload,sessionStep:'Step 4',history:turns,strongSphere:strengthId,weakSphere:weakId,strongScore:strength.score,weakScore:weak.score,strongSummary:finalized.strengthSummary,frictionQuote:finalized.frictionQuote,userId:result.userId});
+      setSummary(finalized);
       setAction(data);setMode('scout');setStoredInDatabase(Boolean(data.persisted));
       const profile={...summary,microAction:data.action,durationSeconds:data.durationSeconds,history:turns,createdAt:new Date().toISOString()};
       let localSaved=false;try{localStorage.setItem(`sextant.deep-audit.${result.completedAt??'session'}`,JSON.stringify(profile));localSaved=true;}catch{}setStoredLocally(localSaved);
@@ -177,7 +179,7 @@ export function DeepAuditPanel({result,settings,visible,onOpenSettings,onBackToS
 
     {mode==='dialogue'&&<div className="audit-dialogue"><div className="audit-chat-head"><div><div className="section-kicker">СЕАНС КАЛИБРОВКИ</div><strong>{sessionStep===1?sphereLabels[strengthId]:sphereLabels[weakId]}</strong></div><span className="audit-turn-count">ШАГ {sessionStep} <i>/ 4</i></span></div><div className="audit-progress-track"><span style={{width:`${sessionStep*25}%`}}/></div><div className="audit-stage-caption"><span className={sessionStep===1?'caption-active':''}>01 · ОПОРА</span><span className={sessionStep>=2?'caption-active':''}>02–03 · ГРАНИЦА</span></div><div className="audit-transcript" aria-live="polite">{turns.map((turn,index)=><div className="audit-turn" key={`${index}-${turn.question}`}><div className="pilot-message"><span className="message-avatar"><Activity size={13}/></span><p>{turn.question}</p></div><div className="user-message"><span className="user-message-label">ТЫ</span><p>{turn.answer}</p></div>{index===0&&assistantNote&&<div className="pilot-message"><span className="message-avatar"><Activity size={13}/></span><p>{assistantNote}</p></div>}</div>)}{question&&<div className="pilot-message current-question"><span className="message-avatar"><Activity size={13}/></span><p>{question}</p></div>}{busy&&!question&&<div className="thinking-row"><LoaderCircle className="spin" size={15}/> Второй пилот формулирует вопрос…</div>}{error&&<ErrorNote message={error} diagnostics={errorDetails} retry={retryRequest?retry:undefined} busy={busy}/>}</div>{question&&<form className="audit-answer-form" onSubmit={submitAnswer}><textarea value={answer} onChange={event=>setAnswer(event.target.value.slice(0,800))} maxLength={800} placeholder="Ответь своими словами — можно коротко…" rows={3} autoFocus/><div className="audit-answer-controls"><span>{answer.length}/800</span><button className="primary-button" disabled={!answer.trim()||busy}>Ответить <ArrowRight size={14}/></button></div></form>}</div>}
 
-    {mode==='summary'&&summary&&<div className="audit-summary-view"><div className="section-kicker">ШАГ 4 · ИТОГОВАЯ КАРТОЧКА</div><h2>Зафиксировали.<br/><em>Без объяснений.</em></h2><div className="quote-card quote-support"><span>ТВОЯ ОПОРА · {sphereLabels[strengthId].toUpperCase()}</span><p>«{summary.strengthSummary}»</p></div><div className="quote-card quote-friction"><span>ТВОЯ ГРАНИЦА · {sphereLabels[weakId].toUpperCase()}</span><p>«{summary.frictionQuote}»</p></div><p className="dry-note">Причин пока не знаем. Ярлыков не вешаем. Берём это как точку отсчёта.</p>{error&&<ErrorNote message={error} diagnostics={errorDetails}/>}<button className="primary-button audit-main-button" onClick={confirmSummary} disabled={busy}>{busy?<><LoaderCircle className="spin" size={15}/> Готовлю тест…</>:'Зафиксировать и получить 15-секундный тест'} {!busy&&<Check size={15}/>}</button></div>}
+    {mode==='summary'&&summary&&<div className="audit-summary-view"><div className="section-kicker">ШАГ 4 · ИТОГОВАЯ КАРТОЧКА</div><h2>Зафиксировали.<br/><em>Без объяснений.</em></h2><div className="quote-card quote-support"><span>ТВОЯ ОПОРА · {sphereLabels[strengthId].toUpperCase()}</span><p>«{summary.strengthSummary}»</p></div><div className="quote-card quote-friction"><span>ТВОЯ ГРАНИЦА · {sphereLabels[weakId].toUpperCase()}</span><p>«{summary.frictionQuote}»</p></div>{summary.reflection&&<div className="quote-card"><span>ШАГ 3 · ЗЕРКАЛО</span><p>«{summary.reflection}»</p></div>}<p className="dry-note">Причин пока не знаем. Ярлыков не вешаем. Берём это как точку отсчёта.</p>{error&&<ErrorNote message={error} diagnostics={errorDetails}/>}<button className="primary-button audit-main-button" onClick={confirmSummary} disabled={busy}>{busy?<><LoaderCircle className="spin" size={15}/> Готовлю тест…</>:'Зафиксировать и получить 15-секундный тест'} {!busy&&<Check size={15}/>}</button></div>}
 
     {mode==='scout'&&action&&<div className="scout-view"><div className="section-kicker">15-СЕКУНДНЫЙ ТЕСТ</div><div className="scout-timer"><Timer size={18}/><span>{action.durationSeconds}</span><small>СЕКУНД</small></div><h2>Один короткий<br/><em>шаг.</em></h2><div className="scout-action-card"><span>ТОЧКА ТЕСТА · {sphereLabels[weakId].toUpperCase()}</span><p>{action.action}</p></div><p className="scout-subcopy">Это короткая проверка, а не задача что-либо исправить.</p><div className="scout-actions"><button className="scout-done" onClick={()=>{setOutcome('done');setMode('checkin')}}><Check size={15}/> Сделал · {action.durationSeconds} сек</button><button className="scout-skipped" onClick={()=>{setOutcome('skipped');setMode('checkin')}}>Не сделал</button></div>{action.fallbackUsed&&<div className="audit-note"><CircleHelp size={13}/> Использован безопасный резервный вариант действия.</div>}</div>}
 

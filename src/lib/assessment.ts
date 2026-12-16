@@ -1,70 +1,41 @@
-import { getSphereCalibrationProfile, type CalibrationProfile } from '@/lib/calibration';
+import { getGenericCalibrationProfile, type CalibrationProfile } from '@/lib/calibration';
+import { SPHERE_IDS, SPHERES_DATA, type SphereId } from '@/lib/spheres-data';
 
-export const SPHERES = [
-  { id: 'BODY', label: 'Тело', description: 'Физика, тонус, контакт с телом', icon: '◉' },
-  { id: 'MONEY', label: 'Деньги', description: 'Доход, подушка, удержание ресурса', icon: '↗' },
-  { id: 'INFO', label: 'Инфо-диета', description: 'Экранное время, фокус, контакты', icon: '⌁' },
-  { id: 'HOME', label: 'Дом и быт', description: 'Порядок, безопасность, среда', icon: '⌂' },
-  { id: 'JOY', label: 'Радость и игра', description: 'Хобби, творчество, спонтанность', icon: '✳' },
-  { id: 'ROUTINE', label: 'Режим и здоровье', description: 'Сон, чекапы, питание, дисциплина', icon: '◷' },
-  { id: 'RELATIONS', label: 'Отношения в паре', description: 'Близость, договорённости, контакт', icon: '♡' },
-  { id: 'SEX_CRISIS', label: 'Секс и кризисы', description: 'Желание, страхи, трансформация', icon: '⌘' },
-  { id: 'PURPOSE', label: 'Смыслы и цели', description: 'Философия, масштаб, «зачем»', icon: '✧' },
-  { id: 'CAREER', label: 'Работа и статус', description: 'Профессия, результаты, влияние', icon: '↗' },
-  { id: 'TRIBE', label: 'Друзья и стая', description: 'Свои люди, принадлежность, планы', icon: '⟡' },
-  { id: 'SOLITUDE', label: 'Одиночество и покой', description: 'Умение быть одному, тишина', icon: '◌' },
-] as const;
+const icons:Record<SphereId,string>={IMAGE_PRESENCE:'◉',HEALTH_PREVENTION:'✚',INCOME_FLOW:'↗',CAPITAL_SAVINGS:'◈',DIGITAL_FOCUS:'⌁',SPACE_ORDER:'⌂',PLAY_SPONTANEITY:'✳',CRAFT_MASTERY:'⚒',SOCIAL_STATUS:'★',COUPLE_INTIMACY:'♡',EROS_PASSION:'♧',STRESS_RESILIENCE:'◉',TRIBE_ALLIES:'⟡',SOLITUDE_DEPTH:'◌',PERSONAL_VECTOR:'✧',BOUNDARIES_NO:'⊣',DIALOGUE_HONESTY:'↔',AUDACITY_RISK:'↗',INTELLECTUAL_HUNGER:'⌘',SELF_COMPASSION:'♡',NUTRITION_RELATIONSHIP:'◇',VITAL_ENERGY:'☼',REST_DECOMPRESSION:'◷',SOCIAL_MAGNETISM:'◎'};
+export const SPHERES=SPHERE_IDS.map(id=>({id,label:SPHERES_DATA[id].name,description:SPHERES_DATA[id].shortDesc,icon:icons[id]}));
+export type { SphereId } from '@/lib/spheres-data';
+export type QuestionOption={id:'A'|'B';label:string;weight:0.6|-0.6};
+export type Dilemma={id:string;sphereId:SphereId;polarity:'strength'|'bottleneck';prompt:string;options:[QuestionOption,QuestionOption]};
+export type AssessmentResponse={sphereId:SphereId;dilemmaId:string;answerId:'A'|'B';weight:0.6|-0.6};
+export type AssessmentResult={sphereId:SphereId;declared:number;score:number;confidence:number;friction:number;adjustment:number;insight:string;polarity:'strength'|'bottleneck';calibration:CalibrationProfile};
+export type ScorePassOne={sphereId:SphereId;score:number;insight:string};
+export type ScorePassTwo={sphereId:SphereId;friction:number};
 
-export type SphereId = typeof SPHERES[number]['id'];
-export type QuestionOption = { id: string; label: string; weight: number };
-export type Dilemma = { id: string; sphereId: SphereId; polarity: 'strength' | 'bottleneck'; prompt: string; options: QuestionOption[] };
-
-const choices = (labels: string[]): QuestionOption[] => labels.map((label, i) => ({ id: `o${i + 1}`, label, weight: [-0.6, -0.3, 0, 0.3, 0.6][i] }));
-const bank: Record<SphereId, { strength: [string, string]; bottleneck: [string, string]; options: [QuestionOption[], QuestionOption[]] }> = {
-  BODY: { strength: ['Ты просыпаешься с запасом энергии. Куда он уходит чаще всего?', 'Если тело сегодня просит паузу, что ты обычно делаешь?'], bottleneck: ['Неожиданно освободился час. Что тело выберет первым?', 'Что ты скорее заметишь к концу тяжёлой недели?'], options: [choices(['Вкладываю в новый вызов','Делюсь энергией с близкими','Сохраняю привычный ритм','Наконец замедляюсь','Проверяю, не игнорирую ли усталость']), choices(['Отменяю планы и отдыхаю','Ищу мягкий компромисс','Сначала завершаю важное','Иду на прогулку/движение','Откладываю решение до сигнала посильнее'])] },
-  MONEY: { strength: ['На счёт неожиданно пришли +200 000 ₽. Первая мысль?', 'Ты замечаешь, что доход вырос. Что меняется раньше всего?'], bottleneck: ['Появились свободные +20 000 ₽. Куда направишь?', 'Непредвиденный счёт на крупную сумму. Твой первый шаг?'], options: [choices(['Распределю по целям и резерву','Закрою одну важную потребность','Порадую себя покупкой, которую откладывал(а)','Оставлю на счету, решу позже','Обсужу план с тем, кому доверяю']), choices(['Сверю цифры и составлю план','Проверю, что можно перенести','Попрошу помощи или совета','Сразу возьму дополнительную работу','Сначала замечу тревогу, потом действую'])] },
-  INFO: { strength: ['У тебя свободный вечер без уведомлений. Что происходит?', 'В разговоре собеседник уходит в бесконечные детали. Ты…'], bottleneck: ['Телефон разрядился на полдня. Твоя реакция?', 'Как чаще всего выглядит твой первый час после пробуждения?'], options: [choices(['Выбираю одну тему и погружаюсь','Иду в живое общение','Легко переключаюсь между интересами','Использую тишину, чтобы восстановиться','Замечаю, как много внимания утекает']), choices(['Мягко возвращаю разговор к сути','Слушаю и уточняю главное','Переключаю тему','Честно обозначаю границу','Остаюсь из вежливости, хотя устал(а)'])] },
-  HOME: { strength: ['Дома неожиданно свободный выходной. Что тебе хочется сделать?', 'Если друг заходит без предупреждения, как ты себя чувствуешь?'], bottleneck: ['Что ты сделаешь с часом и небольшим бюджетом для дома?', 'Когда дома накапливается беспорядок, с чего обычно начинаешь?'], options: [choices(['Наслаждаюсь своей средой','Зову кого-то разделить уют','Переделываю то, что давно мешает','Отдыхаю, не замечая незаконченного','Понимаю: дому нужно больше внимания']), choices(['Разбираю один конкретный участок','Зову на помощь / делаю вместе','Сначала освобождаю поверхность','Откладываю до большого рывка','Выбираю только то, что важно для комфорта'])] },
-  JOY: { strength: ['Тебе подарили целый день без обязательств. Как он выглядит?', 'Давно не пробовал(а) ничего нового. Что ближе?'], bottleneck: ['Вечер освободился от дел. Что выберешь?', 'У тебя появился час на занятие только для себя. Что дальше?'], options: [choices(['Начну что-то без плана','Позову близкого в игру','Вернусь к любимому делу','Сначала проверю, заслужил(а) ли отдых','Позволю себе просто быть без пользы']), choices(['Выберу то, что давно любопытно','Повторю знакомое и приятное','Попробую вместе с кем-то','Сначала закрою одно небольшое дело','Замечу, как трудно выбрать без цели'])] },
-  ROUTINE: { strength: ['Планы сдвинулись, а режим под угрозой. Твой ход?', 'Как выглядит забота о здоровье в обычную неделю?'], bottleneck: ['Утром проспал(а) и день пошёл не по плану. Что помогает?', 'Ты заметил(а), что давно откладываешь чекап. Что дальше?'], options: [choices(['Собираю день вокруг главного ритуала','Адаптирую режим без самокритики','Делаю минимум, чтобы сохранить ритм','Отпускаю план и восстановлю завтра','Сверяюсь с тем, чего хочет тело']), choices(['Записываюсь прямо сейчас','Выбираю ближайший конкретный шаг','Обсуждаю с близким / специалистом','Сначала ищу подходящую информацию','Жду подходящего момента'])] },
-  RELATIONS: { strength: ['У вас с партнёром возникло недопонимание. Что делаешь?', 'В отношениях давно всё спокойно. Тебе хочется…'], bottleneck: ['Нужно обсудить неудобную тему с партнёром. С чего начнёшь?', 'Партнёр предлагает провести вечер по-разному. Что ближе?'], options: [choices(['Называю, что чувствую, и слушаю','Предлагаю конкретную договорённость','Беру паузу и возвращаюсь к теме','Сглаживаю, чтобы не портить вечер','Сначала проверяю, что именно меня задело']), choices(['Ищу общий вариант','Честно говорю о своём желании','Оставляю партнёру выбор','Предлагаю время побыть отдельно','Соглашаюсь, хотя хотел(а) иначе'])] },
-  SEX_CRISIS: { strength: ['Когда в жизни начинается перемена, ты скорее…', 'В близости что помогает тебе оставаться собой?'], bottleneck: ['Что ты делаешь, когда накрывает сильное напряжение?', 'Если желание и усталость спорят друг с другом, как ты поступишь?'], options: [choices(['Иду навстречу неизвестному','Ищу контакт и поддержку','Сначала изучаю свои границы','Даю себе время на перестройку','Замечаю, что перемены уже назрели']), choices(['Открыто проговариваю состояние','Выбираю отдых без чувства вины','Ищу безопасный способ близости','Откладываю разговор до спокойного момента','Соглашаюсь, чтобы не разочаровать'])] },
-  PURPOSE: { strength: ['Проект, в который ты верил(а), потерял актуальность. Что дальше?', 'Когда план на год рушится, что помогает сориентироваться?'], bottleneck: ['На что ты потратишь неожиданно свободный месяц?', 'Важное решение без очевидного правильного ответа. Как выбираешь?'], options: [choices(['Собираю новый смысл из опыта','Сверяюсь со своими ценностями','Обсуждаю с людьми, которым доверяю','Делаю паузу, не торопясь заполнить пустоту','Продолжаю по инерции, пока не появится ответ']), choices(['Спрошу себя, что сейчас важно','Попробую небольшую версию пути','Посоветуюсь и соберу перспективы','Выберу то, что даёт устойчивость','Жду полной ясности'])] },
-  CAREER: { strength: ['Тебе предложили заметно более высокую роль. Первая реакция?', 'Что для тебя означает хороший рабочий год?'], bottleneck: ['Тебе предлагают проект с большей видимостью и риском. Что ближе?', 'Рабочий день закончился, а задач стало больше. Твой шаг?'], options: [choices(['Смотрю на масштаб и влияние','Сверяю роль с тем, что хочу строить','Обсуждаю условия и ресурсы','Радуюсь признанию, затем думаю','Проверяю, не беру ли лишнее']), choices(['Выделю приоритет и договорюсь о сроках','Попросить помощи или пересобрать объём','Останусь и закрою всё сегодня','Зафиксирую, что можно не делать','Перенесу на завтра без ясного плана'])] },
-  TRIBE: { strength: ['Другу срочно нужна помощь, а у тебя плотный день. Что делаешь?', 'В новой компании ты обычно…'], bottleneck: ['Тебя позвали на встречу, но хочется остаться дома. Как решишь?', 'Давно не видел(а) своих людей. Что скорее всего произойдёт?'], options: [choices(['Найду способ быть рядом','Честно предложу, что могу','Попрошу других подключиться','Поддержу коротким сообщением','Соглашусь, даже если совсем нет сил']), choices(['Начинаю разговор с любопытства','Нахожу одного человека для контакта','Сначала присматриваюсь','Предлагаю общее занятие','Жду, пока меня включат'])] },
-  SOLITUDE: { strength: ['Неожиданно образовалось три часа наедине с собой. Что чувствуешь?', 'После очень социального дня тебе хочется…'], bottleneck: ['Появился вечер без встреч и экранов. Как он пройдёт?', 'Тебе нужно принять решение, и все вокруг дают советы. Что дальше?'], options: [choices(['Спокойствие: наконец можно услышать себя','Любопытство, чем наполню время','Потребность отдохнуть от контактов','Лёгкое беспокойство, которое проходит','Сразу ищу, кому написать']), choices(['Оставлю время на тишину','Прогуляюсь или займусь чем-то руками','Выключу поток входящих','Подумаю без попытки решить всё сразу','Заполню вечер встречей / контентом'])] },
-};
-
-export function buildDilemmas(strengths: SphereId[], bottlenecks: SphereId[]): Dilemma[] {
-  return [...strengths.map(id => [id, 'strength'] as const), ...bottlenecks.map(id => [id, 'bottleneck'] as const)].flatMap(([id, polarity]) => {
-    const item = bank[id];
-    const prompts = item[polarity];
-    return prompts.map((prompt, index) => ({ id: `${id}-${polarity}-${index + 1}`, sphereId: id, polarity, prompt, options: item.options[index] }));
-  });
+export function pickRandomSpheres(count=8):SphereId[]{
+  const shuffled=[...SPHERE_IDS];
+  for(let index=shuffled.length-1;index>0;index--){const target=Math.floor(Math.random()*(index+1));[shuffled[index],shuffled[target]]=[shuffled[target],shuffled[index]];}
+  return shuffled.slice(0,Math.min(count,SPHERE_IDS.length));
 }
-
-export type AssessmentResponse = { sphereId: SphereId; dilemmaId: string; answerId: string; weight: number };
-export type AssessmentResult = { sphereId: SphereId; declared: number; score: number; confidence: number; friction: number; adjustment: number; insight: string; polarity: 'strength' | 'bottleneck'; calibration: CalibrationProfile };
-
-export function scoreAssessment(scores: Record<SphereId, number>, answers: AssessmentResponse[]) {
-  const sorted = SPHERES.map(s => ({ id: s.id, score: scores[s.id] })).sort((a,b) => a.score - b.score || SPHERES.findIndex(s => s.id === a.id) - SPHERES.findIndex(s => s.id === b.id));
-  const bottlenecks = sorted.slice(0,2).map(x => x.id);
-  const strengths = sorted.slice(-2).map(x => x.id);
-  const active = [...strengths.map(id => ({id, polarity:'strength' as const})), ...bottlenecks.map(id => ({id, polarity:'bottleneck' as const}))];
-  const results: AssessmentResult[] = active.map(({id, polarity}) => {
-    const selected = answers.filter(a => a.sphereId === id);
-    const raw = selected.reduce((sum, a) => sum + a.weight, 0) / Math.max(selected.length, 1);
-    const polarityDirection = polarity === 'strength' ? -1 : 1;
-    const adjustment = raw * 0.85 * polarityDirection;
-    const declared = scores[id];
-    const score = Math.max(1, Math.min(10, Math.round((declared + adjustment) * 10) / 10));
-    const friction = Math.round(Math.abs(adjustment) * 100) / 100;
-    const confidence = Math.max(54, Math.min(96, Math.round(94 - friction * 35 - Math.abs(selected.length - 2) * 9)));
-    const high = score >= 7.1;
-    const insight = polarity === 'strength'
-      ? (adjustment < -0.12 ? 'В сильной сфере нашлось напряжение: привычная уверенность может обходиться дороже, чем кажется.' : 'Сильная сторона выдержала проверку: здесь есть опора, на которую можно опереться осознанно.')
-      : (adjustment > 0.12 ? 'В слабой сфере обнаружилась точка опоры: ресурс уже есть, но пока не присвоен.' : high ? 'Оценка оказалась мягче исходной: возможно, эта тема уже не так проседает.' : 'Уязвимость подтвердилась ответами — это не приговор, а честная точка старта.');
-    return { sphereId:id, declared, score, confidence, friction, adjustment:Math.round(adjustment*100)/100, insight, polarity, calibration:getSphereCalibrationProfile(id,score) };
+export function rankPolarities(scores:Partial<Record<SphereId,number>>,selectedSphereIds:SphereId[]){
+  const tieBreak=new Map(selectedSphereIds.map(id=>[id,Math.random()]));
+  const ranked=[...selectedSphereIds].sort((a,b)=>((scores[b]??0)-(scores[a]??0))||(tieBreak.get(a)!-tieBreak.get(b)!));
+  return {strengths:ranked.slice(0,2),bottlenecks:ranked.slice(-2).reverse()};
+}
+export function buildDilemmas(strengths:SphereId[],bottlenecks:SphereId[]):Dilemma[]{
+  return [...strengths.map(id=>({id,polarity:'strength' as const})),...bottlenecks.map(id=>({id,polarity:'bottleneck' as const}))]
+    .flatMap(({id:sphereId,polarity})=>SPHERES_DATA[sphereId].dilemmas.map(dilemma=>({id:dilemma.id,sphereId,polarity,prompt:'Какой вариант точнее описывает твой обычный выбор?',options:[{id:'A' as const,label:dilemma.textA,weight:0.6 as const},{id:'B' as const,label:dilemma.textB,weight:-0.6 as const}]})));
+}
+export function scoreAssessment(scores:Partial<Record<SphereId,number>>,answers:AssessmentResponse[],selectedSphereIds:SphereId[],strengths:SphereId[],bottlenecks:SphereId[]){
+  const activeIds=[...strengths,...bottlenecks];
+  const results=activeIds.map(sphereId=>{
+    const declared=scores[sphereId]!;
+    const sphereAnswers=answers.filter(answer=>answer.sphereId===sphereId);
+    const meanWeight=sphereAnswers.reduce((sum,answer)=>sum+answer.weight,0)/Math.max(sphereAnswers.length,1);
+    const score=Math.max(1,Math.min(10,Math.round((declared+meanWeight*1.5)*10)/10));
+    const adjustment=Math.round((score-declared)*10)/10;
+    const confidence=Math.round(Math.max(0,1-Math.abs(adjustment)/4)*100);
+    const friction=Math.round(Math.max(0,Math.min(1,(1-meanWeight)/2))*100)/100;
+    return {sphereId,declared,score,confidence,friction,adjustment,insight:adjustment>0.2?'Выборы в ситуациях оказались устойчивее заявленной оценки.':adjustment< -0.2?'В ситуациях проявилось больше трения, чем отражает заявленная оценка.':'Ответы в ситуациях в целом совпали с заявленной оценкой.',polarity:strengths.includes(sphereId)?'strength' as const:'bottleneck' as const,calibration:getGenericCalibrationProfile((score-1)/9*100)};
   });
-  return { strengths, bottlenecks, results, overall:Math.round(results.reduce((a,b)=>a+b.score,0)/results.length*10)/10, completedAt:new Date().toISOString() };
+  return {strengths,bottlenecks,selectedSphereIds,surfaceSphereIds:selectedSphereIds.filter(id=>!activeIds.includes(id)),declaredScores:scores,answers,results,overall:Math.round(results.reduce((sum,item)=>sum+item.score,0)/Math.max(results.length,1)*10)/10,completedAt:new Date().toISOString()};
 }

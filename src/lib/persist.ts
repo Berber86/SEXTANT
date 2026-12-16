@@ -13,9 +13,9 @@ function getDb() {
 }
 
 export async function persistCompletedAssessment(input: {
-  scores: Record<SphereId,number>;
+  scores: Partial<Record<SphereId,number>>;
   answers: AssessmentResponse[];
-  result: {results:Array<{sphereId:SphereId;score:number;friction:number;confidence:number}>;strengths:SphereId[];bottlenecks:SphereId[];overall:number;completedAt:string};
+  result: {results:Array<{sphereId:SphereId;score:number;friction:number;confidence:number}>;strengths:SphereId[];bottlenecks:SphereId[];selectedSphereIds:SphereId[];surfaceSphereIds:SphereId[];overall:number;completedAt:string};
 }): Promise<{persisted:boolean;userId?:string}> {
   const db=getDb();
   if(!db)return {persisted:false};
@@ -25,9 +25,11 @@ export async function persistCompletedAssessment(input: {
       const [user]=await tx.insert(users).values({}).returning({id:users.id});
       userId=user.id;
       const active=new Map(input.result.results.map(r=>[r.sphereId,r]));
+      const selected=new Set(input.result.selectedSphereIds);
       await tx.insert(nodeStates).values(SPHERES.map(sphere=>{
         const item=active.get(sphere.id);
-        return {userId,sphereId:sphere.id,status:item?'active' as const:'locked' as const,score:item?String(item.score):null,friction:item?String(item.friction):null,confidence:item?String(item.confidence):null,depthLevel:1};
+        const isSelected=selected.has(sphere.id);
+        return {userId,sphereId:sphere.id,status:isSelected?'active' as const:'locked' as const,score:item?String(item.score):null,friction:item?String(item.friction):null,confidence:item?String(item.confidence):null,depthLevel:isSelected?1:0};
       }));
       await tx.insert(assessmentLogs).values({userId,stage:'cold_start_completed',declaredScores:input.scores,answers:input.answers,result:input.result});
     });
