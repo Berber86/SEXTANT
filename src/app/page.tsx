@@ -5,7 +5,7 @@ import { Activity, ArrowLeft, ArrowRight, Check, ChevronDown, CircleHelp, Compas
 import { AssessmentResult, Dilemma, SPHERES, SphereId } from '@/lib/assessment';
 import { DeepAuditPanel } from '@/components/deep-audit';
 import { LLMSettingsDialog } from '@/components/llm-settings';
-import { DEFAULT_SETTINGS, LLMClientSettings, SETTINGS_STORAGE_KEY } from '@/lib/llm-client';
+import { DEFAULT_SETTINGS, LLMClientSettings, PROVIDERS, SETTINGS_STORAGE_KEY } from '@/lib/llm-client';
 
 type Scores = Record<SphereId, number>;
 type Answer = { sphereId:SphereId; dilemmaId:string; answerId:string; weight:number };
@@ -38,8 +38,8 @@ export default function Home() {
       const stored=localStorage.getItem(SETTINGS_STORAGE_KEY);
       if(stored){
         const parsed=JSON.parse(stored) as Partial<LLMClientSettings>;
-        if((parsed.provider==='openai'||parsed.provider==='anthropic')&&typeof parsed.model==='string'&&parsed.keys){
-          setSettings({provider:parsed.provider,model:parsed.model,keys:{openai:typeof parsed.keys.openai==='string'?parsed.keys.openai:'',anthropic:typeof parsed.keys.anthropic==='string'?parsed.keys.anthropic:''}});
+        if((parsed.provider==='hydra'||parsed.provider==='openrouter'||parsed.provider==='routerai')&&typeof parsed.model==='string'&&parsed.keys){
+          setSettings({provider:parsed.provider,model:parsed.model,keys:{hydra:typeof parsed.keys.hydra==='string'?parsed.keys.hydra:'',openrouter:typeof parsed.keys.openrouter==='string'?parsed.keys.openrouter:'',routerai:typeof parsed.keys.routerai==='string'?parsed.keys.routerai:''}});
         }
       }
     }catch{}
@@ -69,7 +69,7 @@ export default function Home() {
     <header className="topbar">
       <a className="brand" href="#" onClick={e=>{e.preventDefault();restart()}}><span className="brand-mark"><Compass size={20} strokeWidth={1.8}/></span><span>SEXTANT<span className="brand-dot">.</span></span></a>
       <div className="top-center"><span className="live-dot"/> БОРТОВАЯ СИСТЕМА <span className="top-separator">/</span> АУДИТ РЕСУРСОВ</div>
-      <div className="topbar-actions"><button className="llm-top-button" onClick={()=>setSettingsOpen(true)}><KeyRound size={14}/><span>LLM · {settings.provider==='openai'?'OpenAI':'Anthropic'}</span></button><button className="help-button" aria-label="Справка"><CircleHelp size={17}/><span>Как это работает</span></button></div>
+      <div className="topbar-actions"><button className="llm-top-button" onClick={()=>setSettingsOpen(true)}><KeyRound size={14}/><span>LLM · {PROVIDERS[settings.provider].label}</span></button><button className="help-button" aria-label="Справка"><CircleHelp size={17}/><span>Как это работает</span></button></div>
     </header>
     <div className="page-wrap">
       <section className="hero-row">
