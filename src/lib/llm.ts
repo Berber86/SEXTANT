@@ -53,17 +53,31 @@ export async function completeJSON(input:{provider:LLMProvider;model:string;apiK
   }
   const system=`${input.system}\n\nВерни только один корректный JSON-объект без Markdown и пояснений.`;
   const messages=[{role:'system',content:system},{role:'user',content:input.prompt}];
-  const body={model:input.model,temperature:0.55,max_tokens:input.maxTokens??350,response_format:{type:'json_object'},messages};
+  // OpenRouter reasoning models spend max_tokens on hidden reasoning as well as
+  // the visible answer. A tiny per-turn cap can therefore yield HTTP 200 with
+  // finish_reason=length and content=null. Cap reasoning separately and leave
+  // enough room for the actual JSON answer.
+  const maxTokens=input.provider==='openrouter'?Math.max(input.maxTokens??350,1024):(input.maxTokens??350);
+  const body:Record<string,unknown>={model:input.model,temperature:0.55,max_tokens:maxTokens,response_format:{type:'json_object'},messages};
+  if(input.provider==='openrouter')body.reasoning={max_tokens:160,exclude:true};
   const started=Date.now();
   let response:Response;
   let compatibilityFallback=false;
+  let reasoningFallback=false;
+  const send=async(payload:Record<string,unknown>)=>fetch(endpoint,{method:'POST',headers,body:JSON.stringify(payload),cache:'no-store',signal:AbortSignal.timeout(45000)});
   try{
-    response=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(45000)});
+    response=await send(body);
     // Some OpenAI-compatible catalog models reject response_format. CAD uses
     // a prompt-constrained JSON request as its final compatibility fallback.
     if(response.status===400){
       compatibilityFallback=true;
-      response=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({model:input.model,temperature:0.55,max_tokens:input.maxTokens??350,messages}),cache:'no-store',signal:AbortSignal.timeout(45000)});
+      const withoutFormat={...body};delete withoutFormat.response_format;
+      response=await send(withoutFormat);
+      // A few OpenRouter models don't accept the optional reasoning control.
+      if(response.status===400&&'reasoning' in withoutFormat){
+        reasoningFallback=true;delete withoutFormat.reasoning;
+        response=await send(withoutFormat);
+      }
     }
   }catch(error){
     const reason=error instanceof Error&&error.name==='TimeoutError'?'таймаут 45 секунд':'ошибка сети';
@@ -80,7 +94,7 @@ export async function completeJSON(input:{provider:LLMProvider;model:string;apiK
   const providerError=payload.error&&typeof payload.error==='object'?(payload.error as Record<string,unknown>).message:payload.message;
   if(!response.ok){
     const publicMessage=typeof providerError==='string'?safeDetail(providerError,input.apiKey):`HTTP ${response.status}`;
-    const details=[`Провайдер: ${provider.label} (${input.provider})`,`Модель: ${input.model}`,`HTTP: ${response.status}`,`Время ответа: ${elapsed} мс`,...(requestId?[`Request ID: ${requestId}`]:[]),...(compatibilityFallback?['Повтор без response_format: да']:[]),`Ответ провайдера: ${publicMessage||'тело ответа без читаемого описания ошибки'}`];
+    const details=[`Провайдер: ${provider.label} (${input.provider})`,`Модель: ${input.model}`,`HTTP: ${response.status}`,`Время ответа: ${elapsed} мс`,`Лимит вывода: ${maxTokens} токенов`,...(requestId?[`Request ID: ${requestId}`]:[]),...(compatibilityFallback?['Повтор без response_format: да']:[]),...(reasoningFallback?['Повтор без reasoning-параметра: да']:[]),`Ответ провайдера: ${publicMessage||'тело ответа без читаемого описания ошибки'}`];
     console.error('[SEXTANT LLM]',JSON.stringify({provider:input.provider,model:input.model,status:response.status,elapsedMs:elapsed,requestId:requestId||undefined}));
     const message=response.status===401||response.status===403?'Провайдер отклонил ключ или права доступа.':response.status===429?'Провайдер сообщил о лимите или слишком частых запросах.':response.status===400?'Провайдер не принял модель или параметры запроса.':`Провайдер вернул HTTP ${response.status}.`;
     throw new LLMProviderError(message,details);
@@ -96,9 +110,14 @@ export async function completeJSON(input:{provider:LLMProvider;model:string;apiK
     const fields=Object.keys(message).join(', ')||'нет message';
     const finish=String(choice.finish_reason??'не указан');
     const refusal=typeof message.refusal==='string'?safeDetail(message.refusal,input.apiKey):'';
-    const details=[`Провайдер: ${provider.label} (${input.provider})`,`Модель: ${input.model}`,`HTTP: ${response.status}`,`Время ответа: ${elapsed} мс`,`Ответов choices: ${choices.length}`,`finish_reason: ${finish}`,`Тип message.content: ${contentShape}`,`Поля message: ${fields}`,...(requestId?[`Request ID: ${requestId}`]:[]),...(refusal?[`Отказ модели: ${refusal}`]:[]),...(compatibilityFallback?['Повтор без response_format: да']:[])];
-    console.error('[SEXTANT LLM] empty content',JSON.stringify({provider:input.provider,model:input.model,status:response.status,elapsedMs:elapsed,requestId:requestId||undefined,choices:choices.length,finishReason:finish,contentShape,messageFields:fields}));
-    throw new LLMProviderError('Провайдер принял запрос, но не вернул текст ответа.',details);
+    const reasoningPresent='reasoning' in message||'reasoning_details' in message;
+    const usage=payload.usage&&typeof payload.usage==='object'?payload.usage as Record<string,unknown>:{};
+    const completionDetails=usage.completion_tokens_details&&typeof usage.completion_tokens_details==='object'?usage.completion_tokens_details as Record<string,unknown>:{};
+    const reasoningTokens=completionDetails.reasoning_tokens;
+    const details=[`Провайдер: ${provider.label} (${input.provider})`,`Модель: ${input.model}`,`HTTP: ${response.status}`,`Время ответа: ${elapsed} мс`,`Лимит вывода запроса: ${maxTokens} токенов`,...(input.provider==='openrouter'?['Лимит reasoning: 160 токенов (OpenRouter)']:[]),`Ответов choices: ${choices.length}`,`finish_reason: ${finish}`,`Тип message.content: ${contentShape}`,`Поля message: ${fields}`,...(typeof usage.completion_tokens==='number'?[`completion_tokens: ${usage.completion_tokens}`]:[]),...(typeof reasoningTokens==='number'?[`reasoning_tokens: ${reasoningTokens}`]:[]),...(requestId?[`Request ID: ${requestId}`]:[]),...(reasoningPresent?['Поле reasoning получено, но скрытая цепочка рассуждений не выводится.']:[]),...(refusal?[`Отказ модели: ${refusal}`]:[]),...(compatibilityFallback?['Повтор без response_format: да']:[]),...(reasoningFallback?['Повтор без reasoning-параметра: да']:[])];
+    console.error('[SEXTANT LLM] empty content',JSON.stringify({provider:input.provider,model:input.model,status:response.status,elapsedMs:elapsed,requestId:requestId||undefined,choices:choices.length,finishReason:finish,contentShape,messageFields:fields,maxTokens,reasoningTokens:typeof reasoningTokens==='number'?reasoningTokens:undefined,reasoningPresent}));
+    const userMessage=finish==='length'&&reasoningPresent?'Модель израсходовала лимит генерации на reasoning и не успела сформировать ответ. Нажми «Повторить»: лимит OpenRouter увеличен, а reasoning ограничен.':'Провайдер принял запрос, но не вернул текст ответа.';
+    throw new LLMProviderError(userMessage,details);
   }
   return text;
 }
