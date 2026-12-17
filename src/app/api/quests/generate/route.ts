@@ -161,12 +161,6 @@ export async function POST(request:Request){
       if(quest.checkpoints.length!==expectedCheckpoints||!checkpointsHaveStages||quest.minutes>maximumMinutes||extensionMetadataMissing||extensionMetadataUnexpected){
         return NextResponse.json({error:'Модель вернула квесты, не соответствующие уровню нагрузки или пометкам. Повтори создание плана.'},{status:502});
       }
-      const baseText=[quest.title,quest.action,quest.alternativeAction,quest.expectedOutcome,...quest.checkpoints].join(' ');
-      const expenseInBase=/(?:купить|купи|покупк|оплатить|оплати|заплатить|потратить|расход|закаж|платн(?:ый|ую|ое|ой)?|подписк|аренд|взнос|евро|€)/iu.test(baseText);
-      const externalContactInBase=quest.sphereId!=='SOCIAL_MAGNETISM'&&/(?:написать|связаться|обратиться|отправить|позвонить|попросить|спросить|обсудить|договориться|встретиться)[^.!?]{0,100}(?:клиент|работодател|знаком|друг|родствен|специалист|врач|собственник|арендодател|человек|коллег|партн[её]р|кому-нибудь|кому-то|кем-нибудь|кем-то)/iu.test(baseText);
-      const incomeAssumptionInBase=quest.sphereId==='INCOME_FLOW'&&/(?:клиент|работодател|ваканс|заказчик|предприним|продаж|услуг|резюме|отклик|собеседован|прайс)/iu.test(baseText);
-      const homeControlAssumptionInBase=quest.sphereId==='SPACE_ORDER'&&/(?:перестав|выброс|выкин|отремонт|покрас|повес|купить|купи|покупк)[^.!?]{0,80}(?:комнат|квартир|кухн|ванн|мебел|общ(?:ая|ую|ие)|чуж)/iu.test(baseText);
-      if(expenseInBase||externalContactInBase||incomeAssumptionInBase||homeControlAssumptionInBase)return NextResponse.json({error:'Обязательная часть квеста предполагает расходы, внешний контакт или неподтверждённое условие. Повтори создание плана.'},{status:502});
       const visibleText=[quest.title,quest.action,quest.alternativeAction,quest.supportMechanism,quest.expectedOutcome,...quest.checkpoints,quest.optionalExtension??'',quest.extensionCost??'',quest.extensionDependency??'',quest.extensionRisk??''].join(' ');
       if(SPHERES.some(sphere=>visibleText.includes(sphere.id)))return NextResponse.json({error:'В тексте остался внутренний код сферы. Повтори создание плана.'},{status:502});
     }
