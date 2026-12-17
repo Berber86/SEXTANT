@@ -40,7 +40,7 @@ const questSchema=z.object({
   extensionDependency:z.string().trim().max(160).nullable().optional(),
   extensionRisk:z.string().trim().max(180).nullable().optional(),
 });
-const outputSchema=z.object({quests:z.array(questSchema).length(6)});
+const outputSchema=z.object({quests:z.array(questSchema).length(4)});
 const requestSchema=llmInputSchema.extend({scores:z.array(z.object({sphereId:sphereSchema,score:z.number().min(1).max(10)})).min(4).max(24),currentStrengthIds:z.array(sphereSchema).length(2),currentSupportEvidence:z.array(z.object({sphereId:sphereSchema,evidence:z.string().trim().min(1).max(360)})).max(2).default([]),targetContext:z.array(z.object({sphereId:sphereSchema,context:z.string().trim().max(240)})).max(2).default([]),supportCandidates:z.array(z.object({sphereId:sphereSchema,score:z.number().min(1).max(10),evidence:z.string().trim().max(360).optional()})).max(24).default([])});
 function calibrationBand(score:number){const points=Math.max(0,Math.min(100,(score-1)/9*100));return points<=12?'0–12':points<=25?'13–25':points<=37?'26–37':points<=50?'38–50':points<=62?'51–62':points<=75?'63–75':points<=87?'76–87':'88–100';}
 type GeneratedQuest=z.infer<typeof questSchema> & {expectedOutcome:string;checkpoints:string[];optionalExtension:string|null;extensionNeedsSpending:boolean;extensionCost:string|null;extensionNeedsContact:boolean;extensionDependency:string|null;extensionRisk:string|null};
@@ -113,7 +113,7 @@ export async function POST(request:Request){
     const targetedSphereInstructions=focus.flatMap(sphereId=>sphereInstructions[sphereId]??[]);
     const system=[
       'Ты — генератор практических квестов SEXTANT. Отвечай по-русски, обращайся на «ты» и выдерживай единый стиль.',
-      'Создай ровно 4 квеста: по одному на короткие горизонты daily и weekly для каждой из двух целевых сфер. Не создавай monthly-квесты. Каждый квест конкретный, добровольный, безопасный и под контролем пользователя.',
+      `Создай ровно 4 квеста: по одному на горизонты daily и weekly для каждой из двух целевых сфер ${focus.join(' и ')}. В sphereId используй только эти две целевые сферы — не выбирай другие сферы и не дублируй пару sphereId+horizon. Не создавай monthly-квесты. Каждый квест конкретный, добровольный, безопасный и под контролем пользователя.`,
       'Учитывай абсолютную калибровку, а не только порядок оценок. Диапазон 0–12 соответствует острому кризису/разрушению сферы: при нём предложи бережный микрошаг к стабилизации, не масштабное исправление и не обещание быстро улучшить сферу. При 13–25 — только небольшое укрепление опоры. Не называй состояние диагнозом.',
       'Базовое действие каждого квеста должно быть выполнимо без расходов и без предположения о контроле пользователя над чужими ресурсами. Внешний контакт нужен только когда он составляет саму цель выбранной сферы; специальные ограничения для целевых сфер приведены отдельно. Любая покупка или дополнительное внешнее действие допустимы только как явно необязательное optionalExtension.',
       'Каждый квест самостоятельный и выполним в ближайшем коротком горизонте: daily — один шаг на 5–15 минут и ровно один короткий checkpoint; weekly — небольшой результат в пределах недели с двумя этапами, начинающимися точно с «Начало недели:» и «Конец недели:». Не планируй действия на месяц и не требуй от пользователя долгосрочной приверженности.',
@@ -126,19 +126,24 @@ export async function POST(request:Request){
     const prompt=JSON.stringify({targetSpheres:context(focus).map(item=>({...item,severityInstruction:item.calibrationBand==='0–12'?'острый кризис: только мягкая стабилизация':'соразмерный шаг'})),supportSpheres:context(support),targetContext:body.targetContext,requiredHorizons:horizons,checkpointCount:{daily:1,weekly:2},task:`Создай конкретный план только на основе переданных данных; не додумывай обстоятельства пользователя. Основные действия — без расходов. ${focus.includes('SOCIAL_MAGNETISM')?'Для SOCIAL_MAGNETISM включи только короткую добровольную практику реального контакта в безопасном, уместном контексте; не заменяй её анализом и не подходи к незнакомцам в местах без лёгкого выхода. Для прочих сфер не требуй контакта.':'Не требуй внешнего контакта в базовых действиях.'}`});
     const apiKey=resolveApiKey(body.provider,body.apiKey);
     let parsed:z.infer<typeof outputSchema>|null=null;
-    let previousFormatError='';
+    let previousValidationError='';
     for(let attempt=0;attempt<2&&!parsed;attempt++){
-      const retrySystem=attempt===0?system:`${system}\n\nЭто повтор после ошибки структуры: ${previousFormatError}. Исправь именно указанные поля. supportMechanism — обычная строка не длиннее 180 символов. optionalExtension — только строка или null, не объект. Проверь длины и типы всех полей, включи все ключи для всех шести квестов и верни полный корректный JSON.`;
+      const retrySystem=attempt===0?system:`${system}\n\nЭто повтор после ошибки проверки: ${previousValidationError}. Исправь именно указанную проблему. Используй только две целевые сферы и выдай ровно daily и weekly для каждой, без повторов sphereId+horizon. Проверь структуру и типы всех четырёх квестов. Верни полный корректный JSON.`;
       const raw=await completeJSON({provider:body.provider,model:body.model,apiKey,system:retrySystem,prompt,maxTokens:5000});
       try{
         const candidate=parseJSON(raw,outputSchema);
+        const candidateKeys=candidate.quests.map(quest=>`${quest.sphereId}:${quest.horizon}`);
+        const expectedKeys=new Set(focus.flatMap(sphereId=>horizons.map(horizon=>`${sphereId}:${horizon}`)));
+        if(candidateKeys.some(key=>!expectedKeys.has(key))||new Set(candidateKeys).size!==candidateKeys.length||candidateKeys.length!==expectedKeys.size||[...expectedKeys].some(key=>!candidateKeys.includes(key))){
+          throw new Error('Модель вернула повторяющиеся или посторонние сферы. Повтори создание плана.');
+        }
         const socialIssue=focus.includes('SOCIAL_MAGNETISM')?socialPracticeIssue(candidate.quests):null;
         if(socialIssue)throw new Error(socialIssue);
         parsed=candidate;
       }catch(error){
         const detail=error instanceof Error?error.message:'неизвестная ошибка формата';
         if(attempt===1)throw new Error(`Модель дважды вернула ответ, который не прошёл проверку: ${detail} Попробуй другую модель или повтори создание плана.`);
-        previousFormatError=detail;
+        previousValidationError=detail;
       }
     }
     if(!parsed)throw new Error('Не удалось создать план в формате JSON. Попробуй ещё раз.');
