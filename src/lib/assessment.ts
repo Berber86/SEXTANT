@@ -22,8 +22,9 @@ function getCalibrationProfile(sphereId:SphereId,score:number):CalibrationProfil
   return {band:profile.range,level:profile.title,title:profile.title,description:profile.description};
 }
 
-export function pickRandomSpheres(count=8):SphereId[]{
-  const shuffled=[...SPHERE_IDS];
+export function pickRandomSpheres(count=8,excludedSphereIds:SphereId[]=[]):SphereId[]{
+  const excluded=new Set(excludedSphereIds);
+  const shuffled=SPHERE_IDS.filter(id=>!excluded.has(id));
   for(let index=shuffled.length-1;index>0;index--){const target=Math.floor(Math.random()*(index+1));[shuffled[index],shuffled[target]]=[shuffled[target],shuffled[index]];}
   return shuffled.slice(0,Math.min(count,SPHERE_IDS.length));
 }
