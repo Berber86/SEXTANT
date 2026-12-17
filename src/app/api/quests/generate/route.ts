@@ -16,18 +16,35 @@ const questSchema=z.object({
   minutes:z.number().int().min(2).max(240),
   supportSphereIds:z.array(sphereSchema).length(2),
   supportMechanism:z.string().trim().min(8).max(180),
-  expectedOutcome:z.string().trim().min(8).max(180),
-  checkpoints:z.array(z.string().trim().min(4).max(160)).max(3),
-  optionalExtension:z.string().trim().max(240).nullable(),
-  extensionNeedsSpending:z.boolean(),
-  extensionCost:z.string().trim().max(160).nullable(),
-  extensionNeedsContact:z.boolean(),
-  extensionDependency:z.string().trim().max(160).nullable(),
-  extensionRisk:z.string().trim().max(180).nullable(),
+  expectedOutcome:z.string().trim().min(8).max(180).optional(),
+  checkpoints:z.array(z.string().trim().min(4).max(160)).max(3).optional(),
+  optionalExtension:z.string().trim().max(240).nullable().optional(),
+  extensionNeedsSpending:z.boolean().optional(),
+  extensionCost:z.string().trim().max(160).nullable().optional(),
+  extensionNeedsContact:z.boolean().optional(),
+  extensionDependency:z.string().trim().max(160).nullable().optional(),
+  extensionRisk:z.string().trim().max(180).nullable().optional(),
 });
 const outputSchema=z.object({quests:z.array(questSchema).length(6)});
 const requestSchema=llmInputSchema.extend({scores:z.array(z.object({sphereId:sphereSchema,score:z.number().min(1).max(10)})).min(4).max(24),currentStrengthIds:z.array(sphereSchema).length(2),currentSupportEvidence:z.array(z.object({sphereId:sphereSchema,evidence:z.string().trim().min(1).max(360)})).max(2).default([]),targetContext:z.array(z.object({sphereId:sphereSchema,context:z.string().trim().max(240)})).max(2).default([]),supportCandidates:z.array(z.object({sphereId:sphereSchema,score:z.number().min(1).max(10),evidence:z.string().trim().max(360).optional()})).max(24).default([])});
 function calibrationBand(score:number){const points=Math.max(0,Math.min(100,(score-1)/9*100));return points<=12?'0–12':points<=25?'13–25':points<=37?'26–37':points<=50?'38–50':points<=62?'51–62':points<=75?'63–75':points<=87?'76–87':'88–100';}
+type GeneratedQuest=z.infer<typeof questSchema> & {expectedOutcome:string;checkpoints:string[];optionalExtension:string|null;extensionNeedsSpending:boolean;extensionCost:string|null;extensionNeedsContact:boolean;extensionDependency:string|null;extensionRisk:string|null};
+function normalizeGeneratedQuest(quest:z.infer<typeof questSchema>):GeneratedQuest{
+  const optionalExtension=quest.optionalExtension?.trim()||null;
+  const cueText=optionalExtension??'';
+  const spendingCue=/(?:купить|покупк|оплат|заплат|платн|расход|закаж|стоимост|евро|€)/iu.test(cueText);
+  const contactCue=/(?:напис|позвон|связаться|обратиться|попрос|спрос|обсудить|встрет|клиент|работодател|друг|родствен|специалист|человек|коллег)/iu.test(cueText);
+  const extensionNeedsSpending=Boolean(optionalExtension&&(quest.extensionNeedsSpending||spendingCue));
+  const extensionNeedsContact=Boolean(optionalExtension&&(quest.extensionNeedsContact||contactCue));
+  const defaultCheckpoints=quest.horizon==='daily'?['Сегодня: выполни основной шаг или его более лёгкую альтернативу.']:quest.horizon==='weekly'?['Начало недели: выбери посильную часть действия и удобный момент.','Конец недели: отметь, что получилось и какой результат наблюдаем.']:['Неделя 1: выбери небольшой результат и подготовь первый шаг.','Неделя 2: выполни посильный этап и при необходимости упрости план.','Недели 3–4: заверши выбранный этап и зафиксируй итог.'];
+  const prefixes=quest.horizon==='daily'?['Сегодня:']:quest.horizon==='weekly'?['Начало недели:','Конец недели:']:['Неделя 1:','Неделя 2:','Недели 3–4:'];
+  const source=quest.checkpoints?.length===prefixes.length?quest.checkpoints:defaultCheckpoints;
+  const checkpoints=source.map((item,index)=>{
+    const hasPrefix=quest.horizon==='daily'?/^Сегодня:/iu.test(item):quest.horizon==='weekly'?(index===0?/^Начало недели:/iu.test(item):/^Конец недели:/iu.test(item)):(index===0?/^Неделя 1:/iu.test(item):index===1?/^Неделя 2:/iu.test(item):/^Недели 3[–-]4:/iu.test(item));
+    return hasPrefix?item:`${prefixes[index]} ${item.replace(/^(?:начало недели|конец недели|неделя 1|неделя 2|недели 3[–-]4|сегодня)\s*:?\s*/iu,'')}`;
+  });
+  return {...quest,expectedOutcome:quest.expectedOutcome?.trim()||'После действия можно будет отметить наблюдаемый результат и выбрать следующий посильный шаг.',checkpoints,optionalExtension,extensionNeedsSpending,extensionCost:optionalExtension?(quest.extensionCost?.trim()||(extensionNeedsSpending?'Стоимость не указана; уточни её до решения, основное задание расходов не требует.':'Без дополнительных расходов по описанию.')):null,extensionNeedsContact,extensionDependency:optionalExtension?(quest.extensionDependency?.trim()||(extensionNeedsContact?'Может потребоваться участие другого человека; заранее уточни его согласие.':'Не требует участия других людей.')):null,extensionRisk:optionalExtension?(quest.extensionRisk?.trim()||'Риск не оценён моделью; перед выполнением проверь безопасность и приватность.'):null} as GeneratedQuest;
+}
 
 export async function POST(request:Request){
   try{
@@ -61,10 +78,16 @@ export async function POST(request:Request){
     ].join('\n');
     const prompt=JSON.stringify({targetSpheres:context(focus).map(item=>({...item,severityInstruction:item.calibrationBand==='0–12'?'острый кризис: только мягкая стабилизация':'соразмерный шаг'})),supportSpheres:context(support),targetContext:body.targetContext,requiredHorizons:horizons,checkpointCount:{daily:1,weekly:2,monthly:3},task:'Создай план без предположений о занятости, жилье, бюджете или личных качествах. В базовых действиях никаких расходов и контактов.'});
     const apiKey=resolveApiKey(body.provider,body.apiKey);
-    const raw=await completeJSON({provider:body.provider,model:body.model,apiKey,system,prompt,maxTokens:2800});
-    const parsed=parseJSON(raw,outputSchema);
+    let parsed:z.infer<typeof outputSchema>|null=null;
+    for(let attempt=0;attempt<2&&!parsed;attempt++){
+      const retrySystem=attempt===0?system:`${system}\n\nЭто повтор после неверного формата. Выведи полный ответ заново и обязательно включи все ключи для каждого из шести квестов, особенно expectedOutcome, checkpoints, optionalExtension, extensionCost, extensionRisk и extensionDependency. Не обрывай JSON.`;
+      const raw=await completeJSON({provider:body.provider,model:body.model,apiKey,system:retrySystem,prompt,maxTokens:5000});
+      try{parsed=parseJSON(raw,outputSchema);}catch(error){if(attempt===1)throw new Error('Модель дважды вернула ответ в неподдерживаемом формате. Попробуй другую модель или повтори создание плана.');}
+    }
+    if(!parsed)throw new Error('Не удалось создать план в формате JSON. Попробуй ещё раз.');
+    const quests=parsed.quests.map(normalizeGeneratedQuest);
     const keys=new Set<string>();
-    for(const quest of parsed.quests){
+    for(const quest of quests){
       const key=`${quest.sphereId}:${quest.horizon}`;
       if(!focus.includes(quest.sphereId)||keys.has(key))return NextResponse.json({error:'Модель вернула повторяющиеся или посторонние сферы. Повтори создание плана.'},{status:502});
       keys.add(key);
@@ -91,7 +114,7 @@ export async function POST(request:Request){
       if(SPHERES.some(sphere=>visibleText.includes(sphere.id)))return NextResponse.json({error:'В тексте остался внутренний код сферы. Повтори создание плана.'},{status:502});
     }
     if(keys.size!==6)return NextResponse.json({error:'В плане не хватает квестов для всех горизонтов. Повтори создание плана.'},{status:502});
-    return NextResponse.json({focusSphereIds:focus,supportSphereIds:support,quests:parsed.quests,createdAt:new Date().toISOString()});
+    return NextResponse.json({focusSphereIds:focus,supportSphereIds:support,quests,createdAt:new Date().toISOString()});
   }catch(error){
     return NextResponse.json(llmErrorBody(error,'Не удалось создать карту квестов.'),{status:error instanceof z.ZodError?400:502});
   }
