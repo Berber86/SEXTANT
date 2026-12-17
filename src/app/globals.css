@@ -40,7 +40,7 @@
 .graph-legend{flex-wrap:wrap}.legend-audited{background:#4d7655;box-shadow:0 0 0 2px #dce8d5}.legend-surface{background:#f0d995;border:1px solid #cdb878}.graph-node-surface{opacity:.95}.graph-node-locked{opacity:.46}
 .selected-scoreboard{margin-top:14px;padding:11px 10px;background:#f7f8f3;border:1px solid #e7eae0;border-radius:5px}.selected-scoreboard>.section-kicker{font-size:7px;color:#60745f}.selected-scoreboard>p{font-size:8px;line-height:1.45;color:#7c8579;margin:5px 0 7px}.selected-score-list{display:grid;gap:2px}.selected-score-row{display:grid;grid-template-columns:minmax(0,1fr) auto 34px;align-items:center;gap:6px;padding:5px 2px;border-top:1px solid #e9ece4}.selected-score-row>strong{font-size:8px;color:#4e5e50;font-weight:600}.selected-score-row>b{font:12px var(--serif);color:#526f56;text-align:right}.selected-score-row>b small{font:6px var(--mono);color:#969e91}.selected-score-tag{font:6px var(--mono);letter-spacing:.04em;white-space:nowrap;color:#70806d}.selected-score-tag.tag-strength{color:#648151}.selected-score-tag.tag-bottleneck{color:#b46e5e}.selected-score-tag.tag-surface{color:#a28c4e}.selected-scoreboard>small{display:block;font-size:7px;line-height:1.45;color:#92998e;margin-top:7px}
 
-/* Daily, weekly and monthly quest workspace. */
+/* Daily and weekly quest workspace. */
 .quest-launch-button{width:100%;min-height:42px;margin-top:14px;justify-content:space-between;padding:0 11px;font-size:9px}
 .quest-page{width:min(100%,1050px);margin:22px auto 60px;padding:0 4px}
 .quest-page-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
