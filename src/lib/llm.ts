@@ -91,12 +91,13 @@ export async function completeJSON(input:{provider:LLMProvider;model:string;apiK
   const rawBody=await response.text();
   let payload:Record<string,unknown>={};
   try{payload=JSON.parse(rawBody) as Record<string,unknown>;}catch{}
-  const providerError=payload.error&&typeof payload.error==='object'?(payload.error as Record<string,unknown>).message:payload.message;
+  const errorObject=payload.error&&typeof payload.error==='object'?payload.error as Record<string,unknown>:null;
+  const providerError=errorObject?.message??(typeof payload.error==='string'?payload.error:payload.message??payload.detail??payload.error_description);
   if(!response.ok){
     const publicMessage=typeof providerError==='string'?safeDetail(providerError,input.apiKey):`HTTP ${response.status}`;
     const details=[`Провайдер: ${provider.label} (${input.provider})`,`Модель: ${input.model}`,`HTTP: ${response.status}`,`Время ответа: ${elapsed} мс`,`Лимит вывода: ${maxTokens} токенов`,...(requestId?[`Request ID: ${requestId}`]:[]),...(compatibilityFallback?['Повтор без response_format: да']:[]),...(reasoningFallback?['Повтор без reasoning-параметра: да']:[]),`Ответ провайдера: ${publicMessage||'тело ответа без читаемого описания ошибки'}`];
     console.error('[SEXTANT LLM]',JSON.stringify({provider:input.provider,model:input.model,status:response.status,elapsedMs:elapsed,requestId:requestId||undefined}));
-    const message=response.status===401||response.status===403?'Провайдер отклонил ключ или права доступа.':response.status===429?'Провайдер сообщил о лимите или слишком частых запросах.':response.status===400?'Провайдер не принял модель или параметры запроса.':`Провайдер вернул HTTP ${response.status}.`;
+    const message=response.status===401||response.status===403?'Провайдер отклонил ключ или права доступа.':response.status===402?'Провайдер сообщил о платёжном ограничении: проверь баланс, статус оплаты и доступ к выбранной модели.':response.status===429?'Провайдер сообщил о лимите или слишком частых запросах.':response.status===400?'Провайдер не принял модель или параметры запроса.':`Провайдер вернул HTTP ${response.status}.`;
     throw new LLMProviderError(message,details);
   }
 
@@ -123,13 +124,29 @@ export async function completeJSON(input:{provider:LLMProvider;model:string;apiK
 }
 
 export function parseJSON<T>(text:string,schema:z.ZodType<T>):T{
-  const clean=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
-  try{return schema.parse(JSON.parse(clean));}catch{
-    const start=clean.indexOf('{');
-    const end=clean.lastIndexOf('}');
-    if(start>=0&&end>start){
-      try{return schema.parse(JSON.parse(clean.slice(start,end+1)));}catch{}
-    }
-    throw new Error('Не удалось разобрать ответ модели. Нажми «Повторить» — реплика не потеряна.');
+  const clean=text.replace(/^\uFEFF/,'').replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+  const candidates=[clean];
+  let start=-1,depth=0,inString=false,escaped=false;
+  for(let index=0;index<clean.length;index++){
+    const character=clean[index];
+    if(start<0){if(character==='{'){start=index;depth=1;}continue;}
+    if(inString){if(escaped)escaped=false;else if(character==='\\')escaped=true;else if(character==='"')inString=false;continue;}
+    if(character==='"'){inString=true;continue;}
+    if(character==='{')depth++;
+    else if(character==='}'&&--depth===0){candidates.push(clean.slice(start,index+1));break;}
   }
+  let syntaxFailure=false;
+  const schemaIssues:string[]=[];
+  for(const candidate of candidates){
+    let value:unknown;
+    try{value=JSON.parse(candidate);}catch{syntaxFailure=true;continue;}
+    for(let nested=0;nested<2&&typeof value==='string';nested++){
+      try{value=JSON.parse(value);}catch{break;}
+    }
+    const result=schema.safeParse(value);
+    if(result.success)return result.data;
+    schemaIssues.push(...result.error.issues.slice(0,5).map(issue=>`${issue.path.length?issue.path.join('.'):'root'}: ${issue.message}`));
+  }
+  if(schemaIssues.length)throw new Error(`Ответ модели не совпал с ожидаемой структурой (${[...new Set(schemaIssues)].join('; ')}).`);
+  throw new Error(syntaxFailure?'Ответ модели содержит незавершённый или некорректный JSON.':'Ответ модели не содержит JSON-объекта.');
 }

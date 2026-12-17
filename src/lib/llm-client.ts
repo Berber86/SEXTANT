@@ -7,7 +7,7 @@ export const SETTINGS_STORAGE_KEY='sextant.llm-settings.v1';
 // the provider catalog in Berber86/CAD (llm_parser.py: PROVIDERS_CATALOG).
 export const PROVIDERS:Record<LLMProvider,{label:string;baseUrl:string;defaultModel:string;envKey:string}>={
   hydra:{label:'Hydra AI',baseUrl:'https://api.hydraai.ru/v1',defaultModel:'grok-4.7',envKey:'HYDRA_API_KEY'},
-  openrouter:{label:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1',defaultModel:'nvidia/nemotron-3.5-super-vl:free',envKey:'OPENROUTER_API_KEY'},
+  openrouter:{label:'OpenRouter',baseUrl:'https://openrouter.ai/api/v1',defaultModel:'stepfun/step-3.5-flash:free',envKey:'OPENROUTER_API_KEY'},
   routerai:{label:'RouterAI',baseUrl:'https://routerai.ru/api/v1',defaultModel:'x-ai/grok-4.7',envKey:'ROUTERAI_API_KEY'},
 };
 
@@ -22,8 +22,8 @@ export const MODEL_SUGGESTIONS:Record<LLMProvider,string[]>={
     'gpt-5.6-sol','gpt-6.2-astra','gpt-6-astra',
   ],
   openrouter:[
-    'nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-super-120b-a12b:free',
-    'nvidia/nemotron-3-nano-30b-a3b:free','stepfun/step-3.5-flash:free',
+    'stepfun/step-3.5-flash:free','nvidia/nemotron-3.5-super-vl:free',
+    'nvidia/nemotron-3-super-120b-a12b:free','nvidia/nemotron-3-nano-30b-a3b:free',
     'z-ai/glm-4.5-air:free','arcee-ai/trinity-large-preview:free','mistralai/devstral-2512:free',
   ],
   routerai:['x-ai/grok-4.7','x-ai/grok-4.6','typesafe/jev-1.14','microsoft/microsoft-decision-1.1'],

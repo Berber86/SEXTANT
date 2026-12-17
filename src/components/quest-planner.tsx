@@ -109,7 +109,7 @@ export function QuestPlanner({assessmentId,scores,rankingScores,strengths,suppor
       const contexts=activeTargetIds.flatMap(sphereId=>targetContext[sphereId]?.trim()?[{sphereId,context:targetContext[sphereId]!.trim()}]:[]);
       const response=await fetch('/api/quests/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:settings.provider,model:settings.model,apiKey:settings.keys[settings.provider],scores:selected,currentStrengthIds,currentSupportEvidence,targetContext:contexts,supportCandidates:historySupports})});
       const raw=await response.text();let data:Record<string,unknown>={};try{data=JSON.parse(raw) as Record<string,unknown>;}catch{}
-      if(!response.ok)throw new Error(typeof data.error==='string'?data.error:`Не удалось создать план (HTTP ${response.status}).`);
+      if(!response.ok){const diagnostics=Array.isArray(data.diagnostics)?data.diagnostics.filter((item):item is string=>typeof item==='string'):[];throw new Error([typeof data.error==='string'?data.error:`Не удалось создать план (HTTP ${response.status}).`,...diagnostics].join('\n'));}
       const quests=(data.quests as Omit<Quest,'id'>[]).map(quest=>({...quest,id:`${quest.sphereId}-${quest.horizon}`}));
       const evidenceBySphere=new Map<SphereId,string>([...historySupports.flatMap(item=>item.evidence?[[item.sphereId,item.evidence] as [SphereId,string]]:[]),...currentSupportEvidence.map(item=>[item.sphereId,item.evidence] as [SphereId,string])]);
       const selectedSupportIds=data.supportSphereIds as SphereId[];

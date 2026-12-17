@@ -100,7 +100,7 @@
 .quest-footnote{display:flex;gap:8px;align-items:flex-start;margin-top:20px;padding:11px 13px;border:1px solid #e7ebe2;background:#f7f8f4;border-radius:5px;color:#90998d;font-size:8px;line-height:1.5}
 .quest-footnote svg{flex:0 0 14px;color:#829779}
 .quest-error{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:15px;background:#fff4f0;border:1px solid #f0dbd3;border-radius:5px;color:#935b4e;font-size:9px;line-height:1.45}
-.quest-error span{flex:1}
+.quest-error span{flex:1;white-space:pre-wrap;overflow-wrap:anywhere}
 .quest-error button{border:0;background:transparent;color:#865a4d;text-decoration:underline;font-size:8px;cursor:pointer}
 .quest-checkin-dialog{position:relative;width:min(100%,440px);padding:24px;background:#fffef9;border:1px solid #dfe5da;border-radius:8px;box-shadow:0 18px 70px #15251d40}
 .quest-dialog-close{position:absolute;right:13px;top:13px;width:29px;height:29px;display:grid;place-items:center;background:transparent;border:0;color:#899286;cursor:pointer}

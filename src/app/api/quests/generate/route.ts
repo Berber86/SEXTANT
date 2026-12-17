@@ -82,7 +82,7 @@ export async function POST(request:Request){
     for(let attempt=0;attempt<2&&!parsed;attempt++){
       const retrySystem=attempt===0?system:`${system}\n\nЭто повтор после неверного формата. Выведи полный ответ заново и обязательно включи все ключи для каждого из шести квестов, особенно expectedOutcome, checkpoints, optionalExtension, extensionCost, extensionRisk и extensionDependency. Не обрывай JSON.`;
       const raw=await completeJSON({provider:body.provider,model:body.model,apiKey,system:retrySystem,prompt,maxTokens:5000});
-      try{parsed=parseJSON(raw,outputSchema);}catch(error){if(attempt===1)throw new Error('Модель дважды вернула ответ в неподдерживаемом формате. Попробуй другую модель или повтори создание плана.');}
+      try{parsed=parseJSON(raw,outputSchema);}catch(error){if(attempt===1){const detail=error instanceof Error?error.message:'неизвестная ошибка формата';throw new Error(`Модель дважды вернула ответ, который не удалось принять: ${detail} Попробуй другую модель или повтори создание плана.`);}}
     }
     if(!parsed)throw new Error('Не удалось создать план в формате JSON. Попробуй ещё раз.');
     const quests=parsed.quests.map(normalizeGeneratedQuest);

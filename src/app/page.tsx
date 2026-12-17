@@ -60,7 +60,8 @@ export default function Home() {
       if(stored){
         const parsed=JSON.parse(stored) as Partial<LLMClientSettings>;
         if((parsed.provider==='hydra'||parsed.provider==='openrouter'||parsed.provider==='routerai')&&typeof parsed.model==='string'&&parsed.keys){
-          setSettings({provider:parsed.provider,model:parsed.model,keys:{hydra:typeof parsed.keys.hydra==='string'?parsed.keys.hydra:'',openrouter:typeof parsed.keys.openrouter==='string'?parsed.keys.openrouter:'',routerai:typeof parsed.keys.routerai==='string'?parsed.keys.routerai:''}});
+          const restoredModel=parsed.provider==='openrouter'&&parsed.model==='nvidia/nemotron-3.5-super-vl:free'?PROVIDERS.openrouter.defaultModel:parsed.model;
+          setSettings({provider:parsed.provider,model:restoredModel,keys:{hydra:typeof parsed.keys.hydra==='string'?parsed.keys.hydra:'',openrouter:typeof parsed.keys.openrouter==='string'?parsed.keys.openrouter:'',routerai:typeof parsed.keys.routerai==='string'?parsed.keys.routerai:''}});
         }
       }
     }catch{}
