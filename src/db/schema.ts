@@ -26,7 +26,7 @@ export const assessmentLogs = pgTable('assessment_logs', {
   userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
   stage: text('stage').notNull(),
   declaredScores: jsonb('declared_scores').$type<Record<string, number>>().notNull(),
-  answers: jsonb('answers').$type<Array<{ sphereId: string; dilemmaId: string; answerId: string; weight: number }>>().notNull(),
+  answers: jsonb('answers').$type<Array<{ sphereId: string; promptId: string; selectedIndicatorIds: string[] }>>().notNull(),
   result: jsonb('result').$type<Record<string, unknown>>().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, table => ({ userCreatedIdx: index('assessment_logs_user_created_idx').on(table.userId, table.createdAt) }));
