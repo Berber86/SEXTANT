@@ -140,7 +140,7 @@ export default function Home() {
   const remainingSpheres=SPHERES.length-assessedSphereIds.length;
   const beginSurvey=()=>{
     const nextBatch=pickRandomSpheres(8,assessedSphereIds);
-    if(nextBatch.length!==8){setSphereBatchError(remainingSpheres===0?'Все 24 сферы уже оценены. По текущему правилу новые партии не запускаются.':'Для следующей партии нужно восемь новых сфер, но осталось меньше восьми.');return;}
+    if(nextBatch.length!==8){setSphereBatchError(remainingSpheres===0?'Все 24 сферы уже оценены. Чтобы начать новый цикл, нажмите «Сбросить прогресс».':'Для следующей партии нужно восемь новых сфер, но осталось меньше восьми.');return;}
     setSphereBatchError('');setSelectedSphereIds(nextBatch);setPhase('survey');
   };
   async function submitScores(){
@@ -157,12 +157,15 @@ export default function Home() {
     finally{setBusy(false);}
   }
   function resetProgress(){
-    if(!window.confirm('Сбросить текущий тест, результат и аудит? История партий и планы квестов с отметками останутся в этом браузере; API-ключи тоже сохранятся. Данные в журнале сервера этой кнопкой не удаляются.'))return;
+    if(!window.confirm('Сбросить весь прогресс в этом браузере — оценки, партии, текущий тест, квесты, отметки и аудит? Настройки модели и API-ключи сохранятся. Уже записанные данные в журнале сервера эта кнопка не удаляет.'))return;
     try{
-      const progressKeys=Array.from({length:localStorage.length},(_,index)=>localStorage.key(index)).filter((key):key is string=>Boolean(key?.startsWith('sextant.')&&key!==SETTINGS_STORAGE_KEY&&key!==ASSESSMENT_BATCHES_KEY&&!key.startsWith('sextant.quests.')));
+      const progressKeys=Array.from({length:localStorage.length},(_,index)=>localStorage.key(index)).filter((key):key is string=>Boolean(key?.startsWith('sextant.')&&key!==SETTINGS_STORAGE_KEY));
       progressKeys.forEach(key=>localStorage.removeItem(key));
-    }catch{}
-    setPhase('intro');setScores(initialScores);setSelectedSphereIds([]);setResult(null);setAnswers({});setDilemmas([]);setQuestionIndex(0);setError('');setSelectedSphere(null);setShowDeepAudit(false);setShowQuestPlanner(false);setDepthAudited([]);setAuditSummaries({});setBusy(false);setSettingsOpen(false);
+    }catch{
+      setError('Не удалось полностью очистить прогресс браузера. Проверьте настройки хранения сайта и попробуйте ещё раз.');
+      return;
+    }
+    setPhase('intro');setScores(initialScores);setSelectedSphereIds([]);setResult(null);setAnswers({});setDilemmas([]);setQuestionIndex(0);setError('');setSelectedSphere(null);setShowDeepAudit(false);setShowQuestPlanner(false);setHasQuestHistory(false);setAssessedSphereIds([]);setAssessmentHistoryLoaded(true);setDepthAudited([]);setAuditSummaries({});setSphereBatchError('');setBusy(false);setSettingsOpen(false);
   }
 
   return <main className="app-shell">
@@ -178,7 +181,7 @@ export default function Home() {
       </div>
 
       {phase==='intro'&&!showQuestPlanner&&<section className="intro-layout">
-        <div className="intro-main"><div className="intro-kicker">24 СФЕРЫ · ПАРТИИ ПО 8 · БЕЗ ПОВТОРОВ</div><h2>Карта жизненных<br/><em>сфер.</em></h2><p className="intro-text">Оценивай сферы партиями по восемь: уже оценённые не повторяются. Каждая новая партия получит собственный план квестов, а предыдущие планы и отметки сохранятся.</p>{assessmentHistoryLoaded&&remainingSpheres>=8&&<button className="primary-button" onClick={beginSurvey}>Начать партию · 8 новых сфер <ArrowRight size={16}/></button>}{assessmentHistoryLoaded&&remainingSpheres<8&&<div className="sphere-cycle-complete"><Check size={15}/><span>{remainingSpheres===0?'Все 24 сферы уже оценены. Новые партии не запускаются.':'Для новой партии нужно 8 неоценённых сфер; осталось: '+remainingSpheres+'.'}</span></div>}{sphereBatchError&&<div className="error-message">{sphereBatchError}</div>}<div className="privacy-note"><ShieldCheck size={14}/> Без регистрации · ответы используются для расчёта результата</div></div>
+        <div className="intro-main"><div className="intro-kicker">24 СФЕРЫ · ПАРТИИ ПО 8 · БЕЗ ПОВТОРОВ</div><h2>Карта жизненных<br/><em>сфер.</em></h2><p className="intro-text">Оценивай сферы партиями по восемь: уже оценённые не повторяются в текущем цикле. «Сбросить прогресс» удаляет оценки, партии, квесты и отметки из этого браузера; настройки модели сохраняются.</p>{assessmentHistoryLoaded&&remainingSpheres>=8&&<button className="primary-button" onClick={beginSurvey}>Начать партию · 8 новых сфер <ArrowRight size={16}/></button>}{assessmentHistoryLoaded&&remainingSpheres<8&&<div className="sphere-cycle-complete"><Check size={15}/><span>{remainingSpheres===0?'Все 24 сферы уже оценены. Чтобы начать новый цикл, нажмите «Сбросить прогресс».':'Для новой партии нужно 8 неоценённых сфер; осталось: '+remainingSpheres+'.'}</span></div>}{sphereBatchError&&<div className="error-message">{sphereBatchError}</div>}<div className="privacy-note"><ShieldCheck size={14}/> Без регистрации · ответы используются для расчёта результата</div></div>
       </section>}
 
       {phase==='survey'&&!showQuestPlanner&&<section className="survey-section"><div className="section-heading"><div><div className="section-kicker">ЭТАП А · ЭКСПРЕСС-СРЕЗ</div><h2>Как ощущается <em>сейчас?</em></h2><p>Оцени 8 новых сфер: завершённые партии не повторяются. Ранг считается внутри этой партии; 5/10 может войти в топ-2, если другие оценки ниже.</p></div><div className="survey-count"><strong>08</strong><span>НОВЫХ В ПАРТИИ</span></div></div><div className="scale-legend"><span>1 — почти не опора</span><span>10 — ощущаю устойчивость</span></div><div className="sphere-grid">{SPHERES.filter(sphere=>selectedSphereIds.includes(sphere.id)).map((sphere,index)=><article className="sphere-card" key={sphere.id}><div className="sphere-card-top"><span className="sphere-index">{String(index+1).padStart(2,'0')}</span><span className="sphere-glyph">{sphere.icon}</span><span className="slider-value">{scores[sphere.id]}<small>/10</small></span></div><h3>{sphere.label}</h3><p>{sphere.description}</p><input aria-label={`Оценка: ${sphere.label}`} type="range" min="1" max="10" step="1" value={scores[sphere.id]} onChange={e=>setScores(prev=>({...prev,[sphere.id]:Number(e.target.value)}))} style={{'--range-fill':`${(scores[sphere.id]-1)/9*100}%`} as React.CSSProperties}/><div className="range-labels"><span>1</span><span>10</span></div></article>)}</div>{error&&<div className="error-message">{error}</div>}<div className="survey-footer"><button className="text-button" onClick={()=>setPhase('intro')}><ArrowLeft size={15}/> Назад</button><span className="footer-hint">Автосохранение в этом браузере</span><button className="primary-button" disabled={busy} onClick={submitScores}>{busy?'Собираю срез…':'Перейти к ситуациям'} <ArrowRight size={16}/></button></div></section>}
