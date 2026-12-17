@@ -1,4 +1,4 @@
-import { pgEnum, pgTable, text, timestamp, uuid, jsonb, numeric, integer, index } from 'drizzle-orm/pg-core';
+import { pgEnum, pgTable, text, timestamp, uuid, jsonb, numeric, index } from 'drizzle-orm/pg-core';
 
 export const nodeStatus = pgEnum('node_status', ['locked', 'active']);
 
@@ -14,10 +14,6 @@ export const nodeStates = pgTable('node_states', {
   sphereId: text('sphere_id').notNull(),
   status: nodeStatus('status').default('locked').notNull(),
   score: numeric('score', { precision: 4, scale: 1 }),
-  friction: numeric('friction', { precision: 4, scale: 2 }),
-  confidence: numeric('confidence', { precision: 5, scale: 2 }),
-  depthLevel: integer('depth_level').default(1).notNull(),
-  auditSummary: text('audit_summary'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 }, table => ({ userSphereIdx: index('node_states_user_sphere_idx').on(table.userId, table.sphereId) }));
 

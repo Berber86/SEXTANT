@@ -9,13 +9,12 @@ type Horizon='daily'|'weekly'|'monthly';
 type Quest={id:string;sphereId:SphereId;horizon:Horizon;title:string;action:string;alternativeAction:string;minutes:number;supportSphereIds:SphereId[];supportMechanism:string;expectedOutcome:string;checkpoints:string[];optionalExtension:string|null;extensionNeedsSpending:boolean;extensionCost:string|null;extensionNeedsContact:boolean;extensionDependency:string|null;extensionRisk:string|null};
 type QuestCheckin={id:string;questId:string;outcome:'done'|'skipped';difficulty:number;note:string;createdAt:string};
 type QuestProgram={version:2;assessmentId:string;createdAt:string;batchScores:Partial<Record<SphereId,number>>;batchStrengthIds:SphereId[];focusSphereIds:SphereId[];supportSphereIds:SphereId[];supportEvidenceBySphere:Partial<Record<SphereId,string>>;quests:Quest[];checkins:QuestCheckin[];adaptedCheckinIds:string[]};
-type AssessmentBatch={id:string;completedAt:string;scores:Partial<Record<SphereId,number>>;rankingScores?:Partial<Record<SphereId,number>>;strengths:SphereId[];bottlenecks:SphereId[];supportEvidence?:Partial<Record<SphereId,string>>};
+type AssessmentBatch={id:string;completedAt:string;scores:Partial<Record<SphereId,number>>;strengths:SphereId[];bottlenecks:SphereId[];supportEvidence?:Partial<Record<SphereId,string>>;selectedIndicatorsBySphere?:Partial<Record<SphereId,string[]>>};
 type CheckinDraft={quest:Quest;outcome:'done'|'skipped'};
 const sphereById=Object.fromEntries(SPHERES.map(sphere=>[sphere.id,sphere])) as Record<SphereId,(typeof SPHERES)[number]>;
 const sphereIdSet=new Set<string>(SPHERES.map(sphere=>sphere.id));
 const QUEST_ARCHIVE_KEY='sextant.quests.archive.v2';
 const ASSESSMENT_BATCHES_KEY='sextant.assessment-batches.v1';
-function scoreBand(score:number){const points=Math.max(0,Math.min(100,(score-1)/9*100));return points<=12?'0–12':points<=25?'13–25':points<=37?'26–37':points<=50?'38–50':points<=62?'51–62':points<=75?'63–75':points<=87?'76–87':'88–100';}
 function normalizeQuest(quest:Quest):Quest{return {...quest,expectedOutcome:typeof quest.expectedOutcome==='string'?quest.expectedOutcome:'Попробовать действие и отметить, что удалось наблюдать.',checkpoints:Array.isArray(quest.checkpoints)?quest.checkpoints:[quest.action],optionalExtension:typeof quest.optionalExtension==='string'?quest.optionalExtension:null,extensionNeedsSpending:Boolean(quest.extensionNeedsSpending),extensionCost:typeof quest.extensionCost==='string'?quest.extensionCost:quest.optionalExtension?(quest.extensionNeedsSpending?'Возможны расходы; сумма не указана.':'Дополнительные расходы не указаны в старом плане.') :null,extensionNeedsContact:Boolean(quest.extensionNeedsContact),extensionDependency:typeof quest.extensionDependency==='string'?quest.extensionDependency:quest.optionalExtension?(quest.extensionNeedsContact?'Возможно участие другого человека; детали не указаны.':'Не указано в старом плане.') :null,extensionRisk:typeof quest.extensionRisk==='string'?quest.extensionRisk:quest.optionalExtension?'Не оценён в старом плане.':null};}
 function normalizeProgram(program:QuestProgram):QuestProgram{return {...program,supportEvidenceBySphere:program.supportEvidenceBySphere??{},quests:(program.quests??[]).map(normalizeQuest)};}
 const visibleHorizons=['daily','weekly'] as const;
@@ -24,7 +23,7 @@ const horizonDetails:Record<(typeof visibleHorizons)[number],{label:string;eyebr
   weekly:{label:'На этой неделе',eyebrow:'НЕДЕЛЬНЫЙ КВЕСТ',description:'Самостоятельная практика или небольшой результат.'},
 };
 
-export function QuestPlanner({assessmentId,scores,rankingScores,strengths,supportEvidence,hasCurrentBatch,settings,onBack,onOpenSettings,onArchiveUpdated}:{assessmentId:string;scores:Partial<Record<SphereId,number>>;rankingScores:Partial<Record<SphereId,number>>;strengths:SphereId[];supportEvidence:Partial<Record<SphereId,string>>;hasCurrentBatch:boolean;settings:LLMClientSettings;onBack:()=>void;onOpenSettings:()=>void;onArchiveUpdated:()=>void}){
+export function QuestPlanner({assessmentId,scores,selectedIndicatorsBySphere,strengths,supportEvidence,hasCurrentBatch,settings,onBack,onOpenSettings,onArchiveUpdated}:{assessmentId:string;scores:Partial<Record<SphereId,number>>;selectedIndicatorsBySphere:Partial<Record<SphereId,string[]>>;strengths:SphereId[];supportEvidence:Partial<Record<SphereId,string>>;hasCurrentBatch:boolean;settings:LLMClientSettings;onBack:()=>void;onOpenSettings:()=>void;onArchiveUpdated:()=>void}){
   const [programs,setPrograms]=useState<QuestProgram[]>([]);
   const [assessmentBatches,setAssessmentBatches]=useState<AssessmentBatch[]>([]);
   const [activeAssessmentId,setActiveAssessmentId]=useState(assessmentId);
@@ -38,19 +37,19 @@ export function QuestPlanner({assessmentId,scores,rankingScores,strengths,suppor
   const [targetContext,setTargetContext]=useState<Partial<Record<SphereId,string>>>({});
   const activeProgram=programs.find(item=>item.assessmentId===activeAssessmentId)??null;
   const currentBatchScores=useMemo(()=>Object.fromEntries(Object.entries(scores).filter((entry):entry is [string,number]=>typeof entry[1]==='number')) as Partial<Record<SphereId,number>>,[scores]);
-  const currentBatch=hasCurrentBatch&&assessmentId?{id:assessmentId,completedAt:assessmentId,scores:currentBatchScores,rankingScores,strengths,bottlenecks:[] as SphereId[],supportEvidence}:undefined;
+  const currentBatch=hasCurrentBatch&&assessmentId?{id:assessmentId,completedAt:assessmentId,scores:currentBatchScores,strengths,bottlenecks:[] as SphereId[],supportEvidence,selectedIndicatorsBySphere}:undefined;
   const activeBatch=assessmentBatches.find(batch=>batch.id===activeAssessmentId)??(activeAssessmentId===assessmentId?currentBatch:undefined);
-  const activeScores=activeBatch?.rankingScores??activeBatch?.scores??{};
+  const activeScores=activeBatch?.scores??{};
   const activeScoreCount=Object.keys(activeScores).length;
   const activeTargetIds=Object.entries(activeScores).filter((entry):entry is [string,number]=>typeof entry[1]==='number').sort((a,b)=>a[1]-b[1]).slice(0,2).map(([id])=>id as SphereId);
   const activeStrengthIds=Object.entries(activeScores).filter((entry):entry is [string,number]=>typeof entry[1]==='number').sort((a,b)=>b[1]-a[1]).slice(0,2).map(([id])=>id as SphereId);
   const activeFocusNames=activeProgram?.focusSphereIds.map(id=>sphereById[id].label)??[];
   const completedCount=activeProgram?.checkins.filter(item=>item.outcome==='done'&&activeProgram.quests.some(quest=>quest.id===item.questId&&(quest.horizon==='daily'||quest.horizon==='weekly'))).length??0;
   const historySupports=useMemo(()=>{
-    const items=assessmentBatches.filter(batch=>batch.id!==activeAssessmentId).flatMap(batch=>Object.entries(batch.rankingScores??batch.scores).filter((entry):entry is [string,number]=>typeof entry[1]==='number').sort((a,b)=>b[1]-a[1]).slice(0,2).flatMap(([id,score])=>{
-      const sphereId=id as SphereId;return [{sphereId,score,evidence:batch.supportEvidence?.[sphereId]}];
+    const items=assessmentBatches.filter(batch=>batch.id!==activeAssessmentId).flatMap(batch=>Object.entries(batch.scores).filter((entry):entry is [string,number]=>typeof entry[1]==='number').sort((a,b)=>b[1]-a[1]).slice(0,2).flatMap(([id,score])=>{
+      const sphereId=id as SphereId;return [{sphereId,score,evidence:batch.supportEvidence?.[sphereId],indicators:batch.selectedIndicatorsBySphere?.[sphereId]??[]}];
     }));
-    const unique=new Map<SphereId,{sphereId:SphereId;score:number;evidence?:string}>();
+    const unique=new Map<SphereId,{sphereId:SphereId;score:number;evidence?:string;indicators:string[]}>();
     for(const item of items){const existing=unique.get(item.sphereId);if(!existing||item.score>existing.score)unique.set(item.sphereId,item);}
     return [...unique.values()];
   },[assessmentBatches,activeAssessmentId]);
@@ -62,10 +61,10 @@ export function QuestPlanner({assessmentId,scores,rankingScores,strengths,suppor
       if(hasCurrentBatch&&assessmentId){
         const currentIndex=batches.findIndex(batch=>batch.id===assessmentId);
         const prior=currentIndex>=0?batches[currentIndex]:undefined;
-        const currentRanked=Object.entries(rankingScores).filter((entry):entry is [string,number]=>typeof entry[1]==='number').sort((a,b)=>a[1]-b[1]);
+        const currentRanked=Object.entries(currentBatchScores).filter((entry):entry is [string,number]=>typeof entry[1]==='number').sort((a,b)=>a[1]-b[1]);
         const currentStrengths=currentRanked.slice(-2).reverse().map(([id])=>id as SphereId);
         const currentBottlenecks=currentRanked.slice(0,2).map(([id])=>id as SphereId);
-        const current:AssessmentBatch={id:assessmentId,completedAt:assessmentId,scores:currentBatchScores,rankingScores,strengths:currentStrengths,bottlenecks:currentBottlenecks,supportEvidence:Object.keys(supportEvidence).length?supportEvidence:prior?.supportEvidence};
+        const current:AssessmentBatch={id:assessmentId,completedAt:assessmentId,scores:currentBatchScores,strengths:currentStrengths,bottlenecks:currentBottlenecks,supportEvidence:Object.keys(supportEvidence).length?supportEvidence:prior?.supportEvidence,selectedIndicatorsBySphere:Object.keys(selectedIndicatorsBySphere).length?selectedIndicatorsBySphere:prior?.selectedIndicatorsBySphere};
         if(currentIndex>=0)batches[currentIndex]=current;else batches.push(current);
         localStorage.setItem(ASSESSMENT_BATCHES_KEY,JSON.stringify(batches));
       }
@@ -90,7 +89,7 @@ export function QuestPlanner({assessmentId,scores,rankingScores,strengths,suppor
       if(migrated.length>0)localStorage.setItem(QUEST_ARCHIVE_KEY,JSON.stringify({version:2,programs:migrated}));
     }catch{}
     setRestored(true);
-  },[assessmentId,currentBatchScores,rankingScores,strengths,supportEvidence,hasCurrentBatch]);
+  },[assessmentId,currentBatchScores,selectedIndicatorsBySphere,strengths,supportEvidence,hasCurrentBatch]);
   useEffect(()=>{
     if(!restored)return;
     try{localStorage.setItem(QUEST_ARCHIVE_KEY,JSON.stringify({version:2,programs}));}catch{}
@@ -107,7 +106,12 @@ export function QuestPlanner({assessmentId,scores,rankingScores,strengths,suppor
     try{
       const currentSupportEvidence=currentStrengthIds.flatMap(id=>typeof activeBatch.supportEvidence?.[id]==='string'&&activeBatch.supportEvidence[id]!.trim()?[{sphereId:id,evidence:activeBatch.supportEvidence[id]!}]:[]);
       const contexts=activeTargetIds.flatMap(sphereId=>targetContext[sphereId]?.trim()?[{sphereId,context:targetContext[sphereId]!.trim()}]:[]);
-      const response=await fetch('/api/quests/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:settings.provider,model:settings.model,apiKey:settings.keys[settings.provider],scores:selected,currentStrengthIds,currentSupportEvidence,targetContext:contexts,supportCandidates:historySupports})});
+      const indicatorContextIds=new Set([...activeTargetIds,...currentStrengthIds,...historySupports.map(item=>item.sphereId)]);
+      const indicatorContext=[...indicatorContextIds].flatMap(sphereId=>{
+        const indicators=activeBatch.selectedIndicatorsBySphere?.[sphereId]?.length?activeBatch.selectedIndicatorsBySphere[sphereId]:historySupports.find(item=>item.sphereId===sphereId)?.indicators??[];
+        return indicators.length?[{sphereId,indicators}]:[];
+      });
+      const response=await fetch('/api/quests/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:settings.provider,model:settings.model,apiKey:settings.keys[settings.provider],scores:selected,currentStrengthIds,currentSupportEvidence,targetContext:contexts,indicatorContext,supportCandidates:historySupports.map(({sphereId,score,evidence})=>({sphereId,score,evidence}))})});
       const raw=await response.text();let data:Record<string,unknown>={};try{data=JSON.parse(raw) as Record<string,unknown>;}catch{}
       if(!response.ok){const diagnostics=Array.isArray(data.diagnostics)?data.diagnostics.filter((item):item is string=>typeof item==='string'):[];throw new Error([typeof data.error==='string'?data.error:`Не удалось создать план (HTTP ${response.status}).`,...diagnostics].join('\n'));}
       const quests=(data.quests as Omit<Quest,'id'>[]).map(quest=>({...quest,id:`${quest.sphereId}-${quest.horizon}`}));
@@ -149,7 +153,7 @@ export function QuestPlanner({assessmentId,scores,rankingScores,strengths,suppor
     <div className="quest-batch-switcher"><div><div className="section-kicker">ПАРТИИ ОЦЕНОК И ПЛАНЫ</div><p>Выберите партию, чтобы открыть её квесты. План для новой партии создаётся отдельно и не перенастраивает прежние.</p></div><div className="quest-batch-tabs" aria-label="Партии квестов">
       {[...new Set([...assessmentBatches.map(item=>item.id),...programs.map(item=>item.assessmentId),...(hasCurrentBatch&&assessmentId?[assessmentId]:[])])].map((id,index)=><button type="button" aria-pressed={activeAssessmentId===id} className={activeAssessmentId===id?'quest-batch-tab quest-batch-tab-active':'quest-batch-tab'} key={id} onClick={()=>selectBatch(id)}><span>ПАРТИЯ {String(index+1).padStart(2,'0')}</span><strong>{batchLabel(id)}</strong>{programs.some(item=>item.assessmentId===id)&&<small>ПЛАН СОХРАНЁН</small>}</button>)}
     </div></div>
-    {!activeProgram&&activeBatch&&<div className="quest-empty"><div className="quest-empty-icon"><Sparkles size={20}/></div><div className="section-kicker">ПАРТИЯ · {activeScoreCount} ОЦЕНОК</div><h2>Собрать план для этой партии?</h2><p>Две сферы с наименьшими оценками этой партии станут фокусом. Сильные опоры система выберет из сильных сфер всех остальных партий. Для каждой целевой сферы появятся самостоятельные дневной и недельный квесты.</p><div className="quest-context-fields">{activeTargetIds.map(id=><label key={id}><span>Что сейчас труднее всего в сфере «{sphereById[id].label}»? · необязательно</span>{scoreBand(activeScores[id]??5)==='0–12'&&<small>Оценка в кризисном диапазоне. Можно назвать одну конкретную трудность — без личных подробностей.</small>}<textarea maxLength={240} value={targetContext[id]??''} onChange={event=>setTargetContext(previous=>({...previous,[id]:event.target.value}))} placeholder="Короткий контекст или оставьте пустым"/></label>)}</div><div className="quest-empty-actions"><button className="primary-button" disabled={busy||!restored} onClick={generatePlan}>{busy?<><LoaderCircle className="spin" size={15}/> Подбираю квесты…</>:<>Создать план <ArrowRight size={15}/></>}</button><button className="text-button" onClick={onOpenSettings}>Настройки модели</button></div><p className="quest-privacy">Для генерации нужен настроенный провайдер модели. Провайдер модели получит оценки, необязательный контекст в полях выше и заметки-аудиты сильных опор, если они сохранены. Чек-ины квестов не отправляются; не добавляйте личные подробности.</p></div>}
+    {!activeProgram&&activeBatch&&<div className="quest-empty"><div className="quest-empty-icon"><Sparkles size={20}/></div><div className="section-kicker">ПАРТИЯ · {activeScoreCount} ОЦЕНОК</div><h2>Собрать план для этой партии?</h2><p>Две сферы с наименьшими оценками этой партии станут фокусом. Сильные опоры система выберет из сильных сфер всех остальных партий. Для каждой целевой сферы появятся самостоятельные дневной и недельный квесты.</p><div className="quest-context-fields">{activeTargetIds.map(id=><label key={id}><span>Что сейчас труднее всего в сфере «{sphereById[id].label}»? · необязательно</span><textarea maxLength={240} value={targetContext[id]??''} onChange={event=>setTargetContext(previous=>({...previous,[id]:event.target.value}))} placeholder="Короткий контекст или оставьте пустым"/></label>)}</div><div className="quest-empty-actions"><button className="primary-button" disabled={busy||!restored} onClick={generatePlan}>{busy?<><LoaderCircle className="spin" size={15}/> Подбираю квесты…</>:<>Создать план <ArrowRight size={15}/></>}</button><button className="text-button" onClick={onOpenSettings}>Настройки модели</button></div><p className="quest-privacy">Для создания плана выбранной модели отправляются исходные оценки, отмеченные признаки для целевых сфер и сфер-опор (если они есть), необязательный контекст в полях выше и сохранённые заметки об опорах. Отметки выполнения квестов не отправляются. Не добавляйте лишние личные подробности.</p></div>}
     {!activeProgram&&!activeBatch&&<div className="quest-empty"><div className="quest-empty-icon"><CalendarDays size={20}/></div><div className="section-kicker">ИСТОРИЯ КВЕСТОВ</div><h2>Нет открытой партии</h2><p>Завершите новую партию оценок, чтобы создать связанные с ней квесты. Существующие планы можно открыть через список партий.</p></div>}
     {activeProgram&&<>
       <div className="quest-summary-bar"><div><span className="section-kicker">ФОКУС ЭТОЙ ПАРТИИ</span><strong>{activeFocusNames.join(' · ')}</strong><small>Сферы-опоры: {activeProgram.supportSphereIds.map(id=>sphereById[id].label).join(' · ')}</small></div><div className="quest-progress-count"><strong>{completedCount}</strong><span>выполнено</span></div><button className="quest-refresh" type="button" onClick={generatePlan} disabled={busy} aria-label="Пересоздать план этой партии"><RefreshCw size={14}/></button></div>

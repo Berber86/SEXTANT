@@ -12,7 +12,7 @@ const answerSchema=z.array(z.object({
   sphereId:sphereEnum,
   promptId:z.string().min(3).max(100),
   selectedIndicatorIds:z.array(z.string().min(1).max(120)).max(6),
-})).length(4);
+})).max(4).default([]);
 
 export async function POST(request:Request){
   try{
@@ -35,10 +35,10 @@ export async function PUT(request:Request){
     const bottlenecks=polaritySchema.parse(body.bottlenecks) as SphereId[];
     const scoreIds=Object.keys(scores);
     if(scoreIds.length!==selectedSphereIds.length||!selectedSphereIds.every(id=>scoreIds.includes(id)))return NextResponse.json({error:'Оценки не совпадают с выбранными сферами.'},{status:400});
-    if(strengths.some(id=>bottlenecks.includes(id))||[...strengths,...bottlenecks].some(id=>!selectedSphereIds.includes(id)))return NextResponse.json({error:'Полярности не соответствуют выбранным сферам.'},{status:400});
+    const expectedPolarities=rankPolarities(scores,selectedSphereIds);
+    if(strengths.join('|')!==expectedPolarities.strengths.join('|')||bottlenecks.join('|')!==expectedPolarities.bottlenecks.join('|'))return NextResponse.json({error:'Полярности должны соответствовать исходным оценкам.'},{status:400});
     const answers=answerSchema.parse(body.answers) as AssessmentResponse[];
-    const expectedPrompts=buildAssessmentPrompts(strengths,bottlenecks);
-    if(answers.length!==expectedPrompts.length)return NextResponse.json({error:'Нужно проверить все четыре выбранные сферы.'},{status:400});
+    const expectedPrompts=buildAssessmentPrompts(expectedPolarities.strengths,expectedPolarities.bottlenecks);
     const seen=new Set<string>();
     for(const answer of answers){
       const prompt=expectedPrompts.find(item=>item.id===answer.promptId);
@@ -47,12 +47,11 @@ export async function PUT(request:Request){
       }
       seen.add(answer.promptId);
     }
-    if(seen.size!==expectedPrompts.length)return NextResponse.json({error:'Нужно проверить все четыре выбранные сферы.'},{status:400});
-    const result=scoreAssessment(scores,answers,selectedSphereIds,strengths,bottlenecks);
+    const result=scoreAssessment(scores,answers,selectedSphereIds,expectedPolarities.strengths,expectedPolarities.bottlenecks);
     const persistence=await persistCompletedAssessment({scores,answers,result});
     return NextResponse.json({...result,...persistence});
   }catch(error){
-    const message=error instanceof z.ZodError?'Проверьте оценки восьми сфер и отметки четырёх полюсов.':'Не удалось проверить ответы. Повторите калибровку.';
+    const message=error instanceof z.ZodError?'Проверьте, что указаны оценки восьми сфер и корректные признаки.':'Не удалось сохранить результат. Попробуйте ещё раз.';
     return NextResponse.json({error:message},{status:400});
   }
 }
